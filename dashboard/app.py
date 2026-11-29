@@ -7,6 +7,7 @@ PS4 requirements (Problem_Set_3_4.pdf, section 5):
   [x] >= 1 chart with dynamic functionality           -> section 2 (map + year slider)
   [x] >= 1 table                                       -> section 3 (regression results, toggle paper vs. ours)
   [x] second interactive chart                         -> section 3b (Figure 3, choose credit measure)
+  [x] third interactive chart                          -> section 3c (robustness, choose what changes)
   [x] 3 exam-style questions below the charts          -> section 4
 Hosted on Streamlit Community Cloud under a team pseudonym.
 
@@ -24,6 +25,7 @@ DATA = Path(__file__).resolve().parent / "data"
 DEREG_FILE = DATA / "deregulation_state_year.csv"   # state_fips, year, dereg_index
 REG_FILE = DATA / "regression_results.csv"          # table, column, coef_ours, coef_paper, se_ours, ...
 IRF_FILE = DATA / "irf_house_prices.csv"            # series, horizon, coef, se (Figure 3)
+ROB_FILE = DATA / "robustness_results.csv"          # label, group, coef, se, first_stage_F, nobs
 
 FIPS_TO_ABBR = {
     "01": "AL", "02": "AK", "04": "AZ", "05": "AR", "06": "CA", "08": "CO", "09": "CT",
@@ -59,16 +61,26 @@ def load_irf() -> pd.DataFrame | None:
     return pd.read_csv(IRF_FILE) if IRF_FILE.exists() else None
 
 
+@st.cache_data
+def load_robustness() -> pd.DataFrame | None:
+    return pd.read_csv(ROB_FILE) if ROB_FILE.exists() else None
+
+
 # --- Header + 1. Summary box ------------------------------------------------
 st.title("Does easier access to bank credit push up house prices?")
-st.caption("Replication of Favara & Imbs (2015), American Economic Review · [Team name]")
+st.caption("Replication of Favara & Imbs (2015), American Economic Review")
 
 with st.container(border=True):
     st.subheader("The paper in 30 seconds")
     st.markdown(
-        "**Question:** [one sentence, non-technical]\n\n"
-        "**Idea:** [how US banking deregulation acts as a natural experiment]\n\n"
-        "**Takeaway:** [main finding in plain words]"
+        "**Question:** Before 2006, US mortgage lending and house prices both boomed. Did more credit "
+        "push prices up, or did rising prices simply make people borrow more?\n\n"
+        "**Idea:** After 1994, US states removed their barriers to out-of-state banks at different times. "
+        "This let commercial banks lend more in some states earlier than in others, for reasons unrelated "
+        "to local housing markets. Other lenders were not affected, which gives a built-in placebo test.\n\n"
+        "**Takeaway:** In the paper, 1 percent more credit growth raises house price growth by about "
+        "0.14 percent. Our replication gets exactly the same number. But the effect becomes uncertain once "
+        "we account for counties in the same state sharing shocks, and it shrinks with public house price data."
     )
 
 # --- 2. Interactive map -----------------------------------------------------
@@ -135,12 +147,85 @@ else:
     st.caption("Replication of Figure 3 in Favara & Imbs (2015), local projections. "
                "The shaded band is the 90 percent confidence interval.")
 
+# --- 3c. Robustness: how fragile is the 0.14? ---------------------------------
+st.header("How much does the 0.14 depend on the researchers' choices?")
+rob = load_robustness()
+if rob is None:
+    st.info("Results missing: run `scripts/03_robustness_checks.py`.")
+else:
+    groups = [g for g in rob["group"].unique() if g != "Original"]
+    chosen = st.multiselect("Which choices do you want to change?", groups, default=groups)
+    r = rob[rob["group"].isin(["Original", *chosen])].iloc[::-1]
+    z = 1.96
+    r = r.assign(lo=r["coef"] - z * r["se"], hi=r["coef"] + z * r["se"])
+    r["significant"] = (r["lo"] > 0) | (r["hi"] < 0)
+    r["Result"] = r["significant"].map({True: "Significant at 5%", False: "Not significant"})
+    fig = px.scatter(
+        r, x="coef", y="label", color="Result",
+        color_discrete_map={"Significant at 5%": "rgb(40,80,160)", "Not significant": "rgb(200,90,60)"},
+        error_x=r["hi"] - r["coef"], error_x_minus=r["coef"] - r["lo"],
+        hover_data={"group": True, "coef": ":.3f", "se": ":.3f", "first_stage_F": ":.1f",
+                    "nobs": ":,", "label": False, "Result": False},
+        labels={"coef": "Effect of credit growth on house price growth", "label": "",
+                "group": "What changes", "se": "Std. error", "first_stage_F": "First-stage F",
+                "nobs": "Observations"},
+    )
+    fig.add_vline(x=0, line_color="grey", line_width=1)
+    fig.add_vline(x=rob.loc[rob["group"] == "Original", "coef"].iloc[0],
+                  line_dash="dot", line_color="rgb(40,80,160)", line_width=1)
+    fig.update_traces(marker=dict(size=11))
+    fig.update_yaxes(categoryorder="array", categoryarray=list(r["label"]))
+    fig.update_layout(height=120 + 55 * len(r), margin=dict(l=0, r=0, t=10, b=0),
+                      legend=dict(orientation="h", y=-0.2, title=""))
+    st.plotly_chart(fig, width="stretch")
+    st.caption("Each row changes one thing in the paper's specification (number of loans). Lines show 95 percent "
+               "confidence intervals; the dotted line is the paper's estimate. Hover over a point for the "
+               "first-stage F: below about 10, the instrument is weak and the estimate unreliable.")
+    with st.container(border=True):
+        st.markdown(
+            "**What we learn:** The sign and size hold up when controls change, but two choices matter a lot. "
+            "When errors may be correlated within a state (the deregulation shock is state-wide), the confidence "
+            "interval includes zero. When every county counts equally instead of every state, the effect turns "
+            "negative. With public FHFA house prices it falls to about 0.05."
+        )
+
 # --- 4. Exam-style questions ------------------------------------------------
 st.header("Test yourself")
-QUESTIONS = [  # written by the team, getting harder from 1 to 3
-    ("Question 1: [easy: interpretation of β]", "[answer]"),
-    ("Question 2: [medium: relevance / first stage]", "[answer]"),
-    ("Question 3: [hard: exclusion restriction / OVB direction]", "[answer]"),
+QUESTIONS = [  # getting harder from 1 to 3
+    (
+        "Question 1: The IV estimate is 0.141 and the coefficient on last year's house price growth is 0.507. "
+        "Interpret both numbers. What is the long-run effect of a permanent 1 percentage point increase in "
+        "credit growth?",
+        "Both variables are log changes, so 0.141 is an elasticity: if credit growth caused by deregulation is "
+        "1 percentage point higher, house price growth is about 0.14 percentage points higher in the same year, "
+        "holding the controls fixed. The 0.507 means price growth is persistent: half of this year's growth "
+        "carries over to next year. With a permanent shock, the effect builds up to "
+        "0.141 / (1 − 0.507) ≈ 0.29 in the long run (a geometric series).",
+    ),
+    (
+        "Question 2: The deregulation index varies only by state and year, but the paper's standard errors only "
+        "allow for correlation within a county over time. Why is this a problem, and what happens when we "
+        "cluster by state?",
+        "Counties in the same state receive the same deregulation shock and likely share other state-level "
+        "shocks (labour market, state policy), so their errors are correlated. Ignoring this treats about 1,000 "
+        "counties as independent pieces of information when the instrument really only has about 50 states "
+        "of variation, so standard errors are too small (Bertrand, Duflo and Mullainathan, 2004). With state "
+        "clusters the estimate stays 0.141, but the standard error rises from 0.069 to 0.129, so it is no "
+        "longer significant. The first-stage F falls from 10.2 to 4.3, below the rule of thumb of 10, so the "
+        "instrument becomes weak and Anderson–Rubin confidence sets, which include zero, are more reliable.",
+    ),
+    (
+        "Question 3: Interstate branching also made credit cheaper for small firms (Rice and Strahan, 2010). "
+        "Suppose this raises local incomes and housing demand directly, by δ > 0, with first stage π > 0. "
+        "Derive the bias of the IV estimator and its direction. How large would it be if 0.3 of the 1.03 "
+        "percentage point reduced-form effect came through this channel?",
+        "This violates the exclusion restriction: deregulation D affects house prices not only through mortgage "
+        "credit L, so δ·D ends up in the error term. Then plim β̂_IV = β + Cov(D, ε) / Cov(D, Δlog L) = β + δ/π. "
+        "With δ > 0 and π > 0 the bias is upward, so the IV estimate overstates the effect of credit. Since "
+        "β̂_IV = ρ/π (reduced form over first stage), the bias as a share of the estimate is δ/ρ = 0.3/1.03 ≈ 0.29, "
+        "so the true elasticity would be about 0.141 × (1 − 0.29) ≈ 0.10 instead of 0.14. Controlling for income "
+        "growth does not fully solve this, because income is itself affected by deregulation (a bad control).",
+    ),
 ]
 for q, a in QUESTIONS:
     st.markdown(f"**{q}**")
