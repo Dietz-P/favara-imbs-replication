@@ -2,6 +2,13 @@
 
 Replication and extension for *Empirical Methods* (UZH, HS 2026), Problem Sets 3 & 4.
 
+**Website (PS4): https://favara-imbs-replication-osr9qxlepwpywqo4d9o5tx.streamlit.app/**
+
+This repository is the PS4 website repository, a fork of the PS3 replication package
+https://github.com/Duki-cybar/favara-imbs-replication (left unchanged since the PS3 deadline).
+Compared with it, only `dashboard/app.py`, `dashboard/data/placebo_table2.csv` and the dashboard export in
+`scripts/03_robustness_checks.py` were added or changed.
+
 Favara, G., & Imbs, J. (2015). Credit Supply and the Price of Housing.
 *American Economic Review*, 105(3), 958–992. https://doi.org/10.1257/aer.20121416
 
@@ -20,7 +27,7 @@ scripts/
   paper_values.py         published coefficients, used for the automatic comparison
 run_all.py         master script: runs 01 -> 02 -> 02b -> 03 from the raw data
 paper/             Overleaf project (main.tex; tables/ and figures/ are written by the scripts)
-dashboard/         Streamlit app for PS4 (app.py + small aggregated data in dashboard/data/)
+dashboard/         Streamlit app for PS4 (app.py + small aggregated data in dashboard/data/, incl. placebo_table2.csv)
 ```
 
 ## Setup (once per person)
@@ -74,8 +81,14 @@ https://www.fhfa.gov/hpi/download/annual/hpi_at_county.xlsx (accessed 12 Nov 202
 Software: Python 3.13, package versions in `requirements.txt`.
 
 ## Website (PS4): deploy on Streamlit Community Cloud
+Live: https://favara-imbs-replication-osr9qxlepwpywqo4d9o5tx.streamlit.app/ (deployed from this repository).
+The app only reads the small aggregated CSV files in `dashboard/data/`, so it runs without the proprietary raw data.
+`placebo_table2.csv` was first filled in from Table 2 of our PS3 report (3 decimals) and is overwritten
+by `scripts/03_robustness_checks.py` at full precision when `run_all.py` is run with the raw data.
+
+To redeploy:
 1. Run `python run_all.py` locally and commit the CSV files in `dashboard/data/` (small aggregates only; no raw data).
-2. Sign in at https://share.streamlit.io with GitHub (use the team pseudonym account if you want the URL anonymous).
+2. Sign in at https://share.streamlit.io with a GitHub account that has admin rights on this repository.
 3. "Create app" → repository `favara-imbs-replication`, branch `main`, main file path `dashboard/app.py`.
 4. Under "Advanced settings" choose Python 3.13; Streamlit installs `requirements.txt` from the repo root.
 5. Check the public URL on laptop and phone, then hand in repo link + URL on OLAT.
