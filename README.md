@@ -6,8 +6,8 @@ Replication and extension for *Empirical Methods* (UZH, HS 2026), Problem Sets 3
 
 This repository is the PS4 website repository, a fork of the PS3 replication package
 https://github.com/Duki-cybar/favara-imbs-replication (left unchanged since the PS3 deadline).
-Compared with it, only `dashboard/app.py`, `dashboard/data/placebo_table2.csv` and the dashboard export in
-`scripts/03_robustness_checks.py` were added or changed.
+Compared with it, only the website (`dashboard/`, `.streamlit/config.toml`), the dashboard export in
+`scripts/03_robustness_checks.py`, the new `scripts/04_website_data.py` and its entry in `run_all.py` were added or changed.
 
 Favara, G., & Imbs, J. (2015). Credit Supply and the Price of Housing.
 *American Economic Review*, 105(3), 958–992. https://doi.org/10.1257/aer.20121416
@@ -23,11 +23,17 @@ scripts/
   02b_impulse_responses.py Figures 1 and 3 (local projections), PDFs in paper/figures/
   03_robustness_checks.py placebo (Table 2), anticipation, Nickell, controls, OLS vs. IV, weights,
                           state clustering, Anderson-Rubin, supply elasticity, FHFA extension
+  04_website_data.py      state-year median FHFA house price growth for the website maps (needs only the FHFA file)
   estimators.py           panel OLS / IV with county FE; state-clustered and HAC (Bartlett) SEs as in Stata
   paper_values.py         published coefficients, used for the automatic comparison
-run_all.py         master script: runs 01 -> 02 -> 02b -> 03 from the raw data
+run_all.py         master script: runs 01 -> 02 -> 02b -> 03 -> 04 from the raw data
 paper/             Overleaf project (main.tex; tables/ and figures/ are written by the scripts)
-dashboard/         Streamlit app for PS4 (app.py + small aggregated data in dashboard/data/, incl. placebo_table2.csv)
+dashboard/         Streamlit website for PS4:
+  app.py           entry point, top navigation over seven pages
+  views/           overview, policy (live US maps), method, results, robustness, exercises, about
+  charts.py        interactive charts (ECharts / Plotly.js, loaded from CDNs)
+  common.py        shared data loading, layout helpers, numbers copied from paper/tables/*.tex
+  data/            small aggregated CSV files only (no raw data)
 ```
 
 ## Setup (once per person)

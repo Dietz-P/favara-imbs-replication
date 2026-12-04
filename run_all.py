@@ -7,6 +7,6 @@ SCRIPTS = Path(__file__).resolve().parent / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 
 for name in ("01_data_cleaning.py", "02_iv_regression.py", "02b_impulse_responses.py",
-             "03_robustness_checks.py"):
+             "03_robustness_checks.py", "04_website_data.py"):
     print(f"\n=== {name} ===")
     runpy.run_path(str(SCRIPTS / name), run_name="__main__")

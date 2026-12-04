@@ -1,18 +1,20 @@
 """
-Interactive charts built with Apache ECharts and embedded into Streamlit as small HTML components.
+Interactive charts built with Apache ECharts (and Plotly.js for the maps), embedded into Streamlit
+as small HTML components.
 
 Why not plain Streamlit widgets? Two features the site needs are not possible with them:
   * a slider that updates the chart *while* it is dragged (st.slider only reruns on release), and
   * hovering one chart and seeing the values for the same year in all neighbouring charts.
 Both run entirely in the visitor's browser here, so they are instant and need no server round trip.
 
-Each function returns an HTML string; app.py renders it with st.components.v1.html(...).
+Each function returns an HTML string; the pages render it with st.iframe(...).
 """
 import json
 
 import pandas as pd
 
 ECHARTS_CDN = "https://cdn.jsdelivr.net/npm/echarts@5.5.1/dist/echarts.min.js"
+PLOTLY_CDN = "https://cdn.plot.ly/plotly-2.35.2.min.js"   # maps: draws US state borders
 
 BLUE = "#2850A0"
 ORANGE = "#C85A3C"
@@ -20,22 +22,6 @@ GREEN = "#2E8B57"
 PURPLE = "#6A4FB3"
 TEXT = "#1F2633"
 MUTED = "#6B7280"
-
-# US states as a tile grid (one square per state, roughly in their real position). Column, row.
-TILES = {
-    "AK": (0, 0), "ME": (11, 0),
-    "VT": (10, 1), "NH": (11, 1),
-    "WA": (1, 2), "ID": (2, 2), "MT": (3, 2), "ND": (4, 2), "MN": (5, 2), "IL": (6, 2), "WI": (7, 2),
-    "MI": (8, 2), "NY": (9, 2), "RI": (10, 2), "MA": (11, 2),
-    "OR": (1, 3), "NV": (2, 3), "WY": (3, 3), "SD": (4, 3), "IA": (5, 3), "IN": (6, 3), "OH": (7, 3),
-    "PA": (8, 3), "NJ": (9, 3), "CT": (10, 3),
-    "CA": (1, 4), "UT": (2, 4), "CO": (3, 4), "NE": (4, 4), "MO": (5, 4), "KY": (6, 4), "WV": (7, 4),
-    "VA": (8, 4), "MD": (9, 4), "DE": (10, 4),
-    "AZ": (2, 5), "NM": (3, 5), "KS": (4, 5), "AR": (5, 5), "TN": (6, 5), "NC": (7, 5), "SC": (8, 5),
-    "DC": (9, 5),
-    "OK": (4, 6), "LA": (5, 6), "MS": (6, 6), "AL": (7, 6), "GA": (8, 6),
-    "HI": (1, 7), "TX": (4, 7), "FL": (9, 7),
-}
 
 STATE_NAMES = {
     "AL": "Alabama", "AK": "Alaska", "AZ": "Arizona", "AR": "Arkansas", "CA": "California", "CO": "Colorado",
@@ -76,12 +62,13 @@ _BASE_CSS = f"""
 """
 
 
-def _page(body: str, script: str) -> str:
+def _page(body: str, script: str, lib: str = "echarts") -> str:
+    src, name = (PLOTLY_CDN, "Plotly") if lib == "plotly" else (ECHARTS_CDN, "echarts")
     return f"""<!doctype html><html><head><meta charset="utf-8">
-<script src="{ECHARTS_CDN}"></script><style>{_BASE_CSS}</style></head>
+<script src="{src}"></script><style>{_BASE_CSS}</style></head>
 <body>{body}
 <script>
-if (typeof echarts === 'undefined') {{
+if (typeof {name} === 'undefined') {{
   document.body.innerHTML = '<p class="hint">The interactive chart could not load (no internet connection to the chart library).</p>';
 }} else {{
 {script}
@@ -90,14 +77,21 @@ if (typeof echarts === 'undefined') {{
 
 
 # ---------------------------------------------------------------------------------------------------
-def deregulation_map(dereg: pd.DataFrame) -> str:
-    """Tile map of the US: restrictions lifted per state, with a live year slider and a timeline."""
+def policy_map(dereg: pd.DataFrame, fhfa: pd.DataFrame | None) -> str:
+    """Two real US maps (restrictions lifted | house price growth) with one live year slider, plus a timeline
+    for the state under the mouse. Plotly.js draws the maps (state borders come with the library)."""
     years = sorted(int(y) for y in dereg["year"].unique())
-    by_state = {s: {int(y): float(v) for y, v in zip(g["year"], g["dereg_index"])}
-                for s, g in dereg.dropna(subset=["state"]).groupby("state")}
-    avg = dereg.groupby("year")["dereg_index"].mean().round(2).tolist()
-    n_open = dereg.assign(o=dereg["dereg_index"] > 0).groupby("year")["o"].sum().astype(int).tolist()
-    data = dict(years=years, states=by_state, tiles=TILES, names=STATE_NAMES, avg=avg, nOpen=n_open)
+    d = {s: {int(y): float(v) for y, v in zip(g["year"], g["dereg_index"])}
+         for s, g in dereg.dropna(subset=["state"]).groupby("state")}
+    us_d = dereg.groupby("year")["dereg_index"].mean().round(2).reindex(years).tolist()
+    p, us_p = {}, [None] * len(years)
+    if fhfa is not None:
+        f = fhfa[fhfa["year"].between(years[0], years[-1])]
+        p = {s: {int(y): float(v) for y, v in zip(g["year"], g["median_growth"])}
+             for s, g in f[f["state"] != "US"].groupby("state")}
+        us_p = (f[f["state"] == "US"].set_index("year")["median_growth"].reindex(years).tolist())
+    data = dict(years=years, d=d, p=p, usD=us_d, usP=us_p, names=STATE_NAMES,
+                states=sorted(set(d) | set(p)))
 
     body = """
 <div class="controls">
@@ -105,119 +99,126 @@ def deregulation_map(dereg: pd.DataFrame) -> str:
   <input type="range" id="yr" aria-label="Year">
   <button id="play" class="primary">&#9654; Play</button>
 </div>
-<div class="hint" id="hint">Drag the slider, or hover over (tap) a state to compare it with the US average.</div>
-<div id="c" class="chart" style="height:430px"></div>"""
+<div class="hint">Drag the slider: both maps change while you drag. Hover over (or tap) a state to see its own
+path below; click to keep it.</div>
+<div id="c" style="width:100%"></div>"""
 
     script = f"""
 const D = {json.dumps(data)};
-const COLORS = ['#E4E9F2', '#B9C8E6', '#7F9BD0', '#4A6EB5', '#1E3F8A'];
 const el = document.getElementById('c');
-const chart = echarts.init(el, null, {{renderer: 'svg'}});
 const slider = document.getElementById('yr');
 slider.min = D.years[0]; slider.max = D.years[D.years.length - 1]; slider.step = 1; slider.value = D.years[0];
-let year = D.years[0], pinned = null, timer = null;
-
-function val(s, y) {{ const v = (D.states[s] || {{}})[y]; return v === undefined ? null : v; }}
-function heat(y) {{
-  return Object.entries(D.tiles).map(([s, cr]) => {{
-    const v = val(s, y);
-    return {{name: s, value: [cr[0], cr[1], v === null ? -1 : v],
-             label: {{color: v !== null && v >= 3 ? '#fff' : '#1F2633'}}}};
-  }});
+let year = D.years[0], pinned = null, shown = null, timer = null;
+const S = D.states;
+const val = (m, s, y) => (m[s] && m[s][y] !== undefined) ? m[s][y] : null;
+const fmtP = v => v === null ? 'no data' : (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+function txt(y) {{
+  return S.map(s => '<b>' + (D.names[s] || s) + '</b>, ' + y + '<br>Restrictions lifted: ' +
+    (val(D.d, s, y) === null ? 'no data' : val(D.d, s, y) + ' of 4') + '<br>House prices: ' + fmtP(val(D.p, s, y)));
 }}
-function layout() {{
-  const W = el.clientWidth, H = el.clientHeight, narrow = W < 640;
-  const mapW = narrow ? W - 8 : W * 0.56, mapH = narrow ? H * 0.55 : H - 60;
-  const cell = Math.floor(Math.min(mapW / 12, mapH / 8));
-  const g0 = {{left: narrow ? (W - cell * 12) / 2 : 4, top: narrow ? 4 : 40, width: cell * 12, height: cell * 8}};
-  const g1 = narrow ? {{left: 44, right: 14, top: cell * 8 + 60, bottom: 30}}
-                    : {{left: W * 0.62 + 30, right: 14, top: 40, bottom: 40}};
-  return {{g0, g1, narrow, cell}};
-}}
-function heatLabel() {{
-  const cell = layout().cell;
-  return {{show: true, fontSize: Math.max(9, Math.min(13, cell / 3)),
-    formatter: p => p.name}};
-}}
-function stateSeries(s) {{
-  if (!s) return {{id: 'state', name: 'state', data: []}};
-  return {{id: 'state', name: D.names[s] || s, data: D.years.map(y => val(s, y))}};
-}}
-function title(s) {{
-  return s ? (D.names[s] || s) + ' vs. US average' : 'Average restrictions lifted, all states';
-}}
-function build() {{
-  const L = layout();
+function lines(s) {{ return S.map(x => x === s ? 3 : 0.6); }}
+function lineCol(s) {{ return S.map(x => x === s ? '#C85A3C' : '#ffffff'); }}
+function layoutFor(w) {{
+  const narrow = w < 640;
+  const mapH = narrow ? 210 : 270, tlH = 230;
+  const H = narrow ? 2 * mapH + tlH + 70 : mapH + tlH + 60;
+  const g1 = narrow ? {{x: [0, 1], y: [1 - mapH / H, 1]}} : {{x: [0, 0.49], y: [1 - (mapH + 20) / H, 1]}};
+  const g2 = narrow ? {{x: [0, 1], y: [1 - (2 * mapH + 30) / H, 1 - (mapH + 30) / H]}}
+                    : {{x: [0.51, 1], y: [1 - (mapH + 20) / H, 1]}};
+  const geo = dom => ({{scope: 'usa', domain: dom, bgcolor: 'rgba(0,0,0,0)', showlakes: false,
+                       projection: {{type: 'albers usa'}}}});
   return {{
-    animationDurationUpdate: 120,
-    textStyle: {{fontFamily: 'inherit'}},
-    title: [{{text: title(pinned), left: L.g1.left, top: L.narrow ? L.g1.top - 34 : 6,
-             textStyle: {{fontSize: 14, fontWeight: 600, color: '{TEXT}'}}}}],
-    tooltip: {{trigger: 'item', confine: true}},
-    grid: [L.g0, L.g1],
-    xAxis: [
-      {{type: 'category', gridIndex: 0, data: [...Array(12).keys()], show: false}},
-      {{type: 'category', gridIndex: 1, data: D.years.map(String), boundaryGap: false,
-        axisLabel: {{color: '{MUTED}', interval: L.narrow ? 2 : 1}}, axisLine: {{lineStyle: {{color: '#C8CDD6'}}}}}}
+    height: H, margin: {{l: 8, r: 8, t: 22, b: 36}}, paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)',
+    font: {{family: '"Source Sans 3","Source Sans Pro","Segoe UI",sans-serif', color: '#1F2633'}},
+    geo: geo(g1), geo2: geo(g2), showlegend: true, hovermode: 'closest',
+    legend: {{orientation: 'h', x: 0, y: -0.16, font: {{size: 12}}}},
+    annotations: [
+      {{text: '<b>Restrictions lifted</b> (0–4)', x: g1.x[0], y: g1.y[1], xref: 'paper', yref: 'paper',
+        xanchor: 'left', yanchor: 'bottom', showarrow: false, font: {{size: 13, color: '#2850A0'}}}},
+      {{text: '<b>House price growth</b> (FHFA, median county)', x: g2.x[0], y: g2.y[1], xref: 'paper',
+        yref: 'paper', xanchor: 'left', yanchor: 'bottom', showarrow: false, font: {{size: 13, color: '#C85A3C'}}}},
+      {{text: '', x: 0, y: (tlH + 10) / H, xref: 'paper', yref: 'paper', xanchor: 'left', yanchor: 'bottom',
+        showarrow: false, font: {{size: 14}}}}
     ],
-    yAxis: [
-      {{type: 'category', gridIndex: 0, data: [...Array(8).keys()], inverse: true, show: false}},
-      {{type: 'value', gridIndex: 1, min: 0, max: 4, interval: 1, axisLabel: {{color: '{MUTED}'}},
-        splitLine: {{lineStyle: {{color: '#EEF0F4'}}}}}}
-    ],
-    visualMap: {{type: 'piecewise', seriesIndex: 0, show: false,
-      pieces: [{{value: -1, color: '#F6F7F9'}}].concat([0, 1, 2, 3, 4].map(v => ({{value: v, color: COLORS[v]}})))}},
-    series: [
-      {{type: 'heatmap', xAxisIndex: 0, yAxisIndex: 0, data: heat(year),
-        itemStyle: {{borderColor: '#fff', borderWidth: Math.max(2, L.cell / 12), borderRadius: 4}},
-        label: heatLabel(),
-        emphasis: {{itemStyle: {{borderColor: '#C85A3C', borderWidth: 3}}}},
-        tooltip: {{formatter: p => {{
-          const v = p.value[2];
-          return '<b>' + (D.names[p.name] || p.name) + '</b>, ' + year + '<br>' +
-                 (v < 0 ? 'no data' : v + ' of 4 restrictions lifted');
-        }}}}}},
-      {{type: 'line', name: 'US average', xAxisIndex: 1, yAxisIndex: 1, data: D.avg, smooth: false,
-        symbol: 'circle', symbolSize: 5, lineStyle: {{color: '{BLUE}', width: 2.5}}, itemStyle: {{color: '{BLUE}'}},
-        areaStyle: {{color: 'rgba(40,80,160,0.08)'}},
-        tooltip: {{formatter: p => p.name + ': on average ' + p.value + ' restrictions lifted<br>' +
-                   D.nOpen[p.dataIndex] + ' states had lifted at least one'}},
-        markLine: {{symbol: 'none', silent: true, label: {{show: false}},
-                    lineStyle: {{color: '{ORANGE}', type: 'dashed', width: 1.5}},
-                    data: [{{xAxis: String(year)}}]}}}},
-      Object.assign({{type: 'line', step: 'end', xAxisIndex: 1, yAxisIndex: 1, symbol: 'none',
-        lineStyle: {{color: '{ORANGE}', width: 2.5}}, itemStyle: {{color: '{ORANGE}'}},
-        tooltip: {{formatter: p => p.seriesName + ', ' + p.name + ': ' + p.value + ' lifted'}}}}, stateSeries(pinned))
-    ]
+    xaxis: {{domain: [0.06, 0.94], anchor: 'y', range: [D.years[0] - 0.6, D.years[D.years.length - 1] + 0.6],
+             dtick: narrow ? 2 : 1, gridcolor: '#EEF0F4', fixedrange: true}},
+    yaxis: {{domain: [0, (tlH - 30) / H], range: [0, 4.2], dtick: 1, title: {{text: 'Restrictions lifted',
+             font: {{size: 12, color: '#2850A0'}}}}, gridcolor: '#EEF0F4', fixedrange: true}},
+    yaxis2: {{overlaying: 'y', side: 'right', range: [-4, 16], title: {{text: 'Price growth, %',
+              font: {{size: 12, color: '#C85A3C'}}}}, showgrid: false, zeroline: true, zerolinecolor: '#D5D9E0',
+              fixedrange: true}},
+    shapes: [{{type: 'line', xref: 'x', yref: 'paper', x0: year, x1: year, y0: 0, y1: (tlH - 30) / H,
+               line: {{color: '#9AA3B2', dash: 'dot', width: 1.5}}}}]
   }};
 }}
+function seriesFor(s) {{
+  const lab = s ? (D.names[s] || s) : 'US';
+  return {{
+    d: s ? D.years.map(y => val(D.d, s, y)) : D.usD,
+    p: s ? D.years.map(y => val(D.p, s, y)) : D.usP,
+    nd: s ? lab + ': restrictions lifted' : 'US average: restrictions lifted',
+    np: s ? lab + ': house price growth' : 'US median county: house price growth',
+    title: s ? '<b>' + lab + '</b> over time' : '<b>All states</b> over time (hover over a state to compare)'
+  }};
+}}
+const ser0 = seriesFor(null);
+const traces = [
+  {{type: 'choropleth', geo: 'geo', locationmode: 'USA-states', locations: S, z: S.map(s => val(D.d, s, year)),
+    zmin: 0, zmax: 4, colorscale: [[0, '#E4E9F2'], [0.25, '#B9C8E6'], [0.5, '#7F9BD0'], [0.75, '#4A6EB5'],
+    [1, '#1E3F8A']], text: txt(year), hoverinfo: 'text', showscale: false, showlegend: false,
+    marker: {{line: {{color: lineCol(null), width: lines(null)}}}}}},
+  {{type: 'choropleth', geo: 'geo2', locationmode: 'USA-states', locations: S, z: S.map(s => val(D.p, s, year)),
+    zmin: -2, zmax: 14, colorscale: [[0, '#F4F1EE'], [0.15, '#FBE3D6'], [0.4, '#F2A985'], [0.7, '#D9663F'],
+    [1, '#8E2B14']], text: txt(year), hoverinfo: 'text', showscale: false, showlegend: false,
+    marker: {{line: {{color: lineCol(null), width: lines(null)}}}}}},
+  {{type: 'scatter', x: D.years, y: ser0.d, name: ser0.nd, line: {{shape: 'hv', color: '#2850A0', width: 3}},
+    hovertemplate: '%{{x}}: %{{y}} lifted<extra></extra>'}},
+  {{type: 'bar', x: D.years, y: ser0.p, name: ser0.np, yaxis: 'y2', marker: {{color: 'rgba(200,90,60,0.55)'}},
+    hovertemplate: '%{{x}}: %{{y:.1f}}%<extra></extra>'}}
+];
+const L0 = layoutFor(el.clientWidth);
+L0.annotations[2].text = ser0.title;
+Plotly.newPlot(el, traces, L0, {{displayModeBar: false, responsive: true}});
 function setYear(y) {{
   year = +y; slider.value = y; document.getElementById('yl').textContent = y;
-  chart.setOption({{series: [{{data: heat(year), label: heatLabel()}},
-    {{markLine: {{data: [{{xAxis: String(year)}}]}}}}]}});
+  Plotly.restyle(el, {{z: [S.map(s => val(D.d, s, year)), S.map(s => val(D.p, s, year))],
+                      text: [txt(year), txt(year)]}}, [0, 1]);
+  Plotly.relayout(el, {{'shapes[0].x0': year, 'shapes[0].x1': year}});
 }}
 function showState(s) {{
-  chart.setOption({{title: [{{text: title(s)}}], series: [{{}}, {{}}, stateSeries(s)]}});
+  if (s === shown) return;
+  shown = s;
+  const r = seriesFor(s);
+  Plotly.restyle(el, {{y: [r.d, r.p], name: [r.nd, r.np]}}, [2, 3]);
+  Plotly.restyle(el, {{'marker.line.width': [lines(s), lines(s)], 'marker.line.color': [lineCol(s), lineCol(s)]}}, [0, 1]);
+  Plotly.relayout(el, {{'annotations[2].text': r.title}});
 }}
+el.on('plotly_hover', ev => {{ const pt = ev.points[0]; if (pt.data.type === 'choropleth') showState(pt.location); }});
+el.on('plotly_unhover', ev => {{ if (ev.points[0].data.type === 'choropleth') showState(pinned); }});
+el.on('plotly_click', ev => {{ const pt = ev.points[0]; if (pt.data.type !== 'choropleth') return;
+  pinned = (pinned === pt.location ? null : pt.location); shown = undefined; showState(pinned); }});
 slider.addEventListener('input', e => setYear(e.target.value));   // fires continuously while dragging
 document.getElementById('play').addEventListener('click', () => {{
-  if (timer) {{ clearInterval(timer); timer = null; document.getElementById('play').innerHTML = '&#9654; Play'; return; }}
+  const btn = document.getElementById('play');
+  if (timer) {{ clearInterval(timer); timer = null; btn.innerHTML = '&#9654; Play'; return; }}
   if (year >= D.years[D.years.length - 1]) setYear(D.years[0]);
-  document.getElementById('play').innerHTML = '&#10073;&#10073; Pause';
+  btn.innerHTML = '&#10073;&#10073; Pause';
   timer = setInterval(() => {{
-    if (year >= D.years[D.years.length - 1]) {{ clearInterval(timer); timer = null;
-      document.getElementById('play').innerHTML = '&#9654; Play'; return; }}
+    if (year >= D.years[D.years.length - 1]) {{ clearInterval(timer); timer = null; btn.innerHTML = '&#9654; Play'; return; }}
     setYear(year + 1);
-  }}, 700);
+  }}, 800);
 }});
-chart.on('mouseover', {{seriesIndex: 0}}, p => showState(p.name));
-chart.on('mouseout', {{seriesIndex: 0}}, () => showState(pinned));
-chart.on('click', {{seriesIndex: 0}}, p => {{ pinned = (pinned === p.name ? null : p.name); showState(pinned); }});
-chart.setOption(build());
 setYear(year);
-window.addEventListener('resize', () => {{ chart.resize(); chart.setOption(build(), true); setYear(year); }});
+let lastW = el.clientWidth;
+window.addEventListener('resize', () => {{
+  if (Math.abs(el.clientWidth - lastW) < 40) return;
+  lastW = el.clientWidth;
+  const L = layoutFor(lastW); L.annotations[2].text = seriesFor(shown).title;
+  L.shapes[0].x0 = L.shapes[0].x1 = year;
+  Plotly.relayout(el, L);
+}});
 """
-    return _page(body, script)
+    return _page(body, script, lib="plotly")
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -419,6 +420,142 @@ function update(s) {{
 }}
 document.getElementById('sh').addEventListener('input', e => update(e.target.value));
 update(0);
+"""
+    return _page(body, script)
+
+
+# ---------------------------------------------------------------------------------------------------
+def long_run(beta: float, rho: float) -> str:
+    """How a credit push builds up over the years: p_t = beta * c_t + rho * p_(t-1)."""
+    body = f"""
+<div class="controls">
+  <div class="seg"><button id="m-once" class="on">Credit grows faster for one year</button>
+    <button id="m-perm">… every year from now on</button></div>
+</div>
+<div class="controls">
+  <span style="font-size:15px">Extra credit growth:</span>
+  <span class="year" id="cv" style="font-size:24px;min-width:70px"></span>
+  <input type="range" id="cs" min="1" max="10" step="1" value="1" aria-label="Extra credit growth">
+</div>
+<div id="c" class="chart" style="height:320px"></div>
+<div class="kpis">
+  <div class="kpi b"><div class="l">Extra price growth in year 0</div><div class="v" id="k1"></div></div>
+  <div class="kpi g"><div class="l" id="k2l"></div><div class="v" id="k2"></div></div>
+  <div class="kpi o"><div class="l">Price level after 10 years (vs. no credit push)</div><div class="v" id="k3"></div></div>
+</div>
+<p class="sentence" id="txt"></p>"""
+
+    script = f"""
+const B = {beta}, R = {rho}, T = 11;
+const el = document.getElementById('c');
+const chart = echarts.init(el, null, {{renderer: 'svg'}});
+let perm = false;
+function path(c) {{
+  const g = []; let prev = 0;
+  for (let t = 0; t < T; t++) {{ const x = (perm || t === 0) ? c : 0; prev = B * x + R * prev; g.push(prev); }}
+  let lvl = 0; const cum = g.map(v => (lvl += v));
+  return {{g, cum}};
+}}
+const f2 = v => (v >= 0 ? '+' : '') + v.toFixed(2);
+function update() {{
+  const c = +document.getElementById('cs').value;
+  document.getElementById('cv').textContent = '+' + c + ' pp';
+  const P = path(c);
+  chart.setOption({{
+    animationDurationUpdate: 150, textStyle: {{fontFamily: 'inherit'}},
+    legend: {{top: 0, itemGap: 22}},
+    tooltip: {{trigger: 'axis', valueFormatter: v => f2(v) + ' pp'}},
+    grid: {{left: 50, right: 16, top: 36, bottom: 40}},
+    xAxis: {{type: 'category', data: [...Array(T).keys()].map(String), name: 'Years after the credit push',
+      nameLocation: 'middle', nameGap: 26, nameTextStyle: {{color: '{MUTED}'}}, axisLabel: {{color: '{MUTED}'}}}},
+    yAxis: {{type: 'value', axisLabel: {{color: '{MUTED}', formatter: v => v + ' pp'}},
+      splitLine: {{lineStyle: {{color: '#EEF0F4'}}}}}},
+    series: [
+      {{name: 'Extra house price growth that year', type: 'bar', data: P.g.map(v => +v.toFixed(3)),
+        itemStyle: {{color: '{BLUE}', borderRadius: [4, 4, 0, 0]}}, barMaxWidth: 34}},
+      {{name: 'Price level, added up', type: 'line', data: P.cum.map(v => +v.toFixed(3)), symbol: 'circle',
+        symbolSize: 6, lineStyle: {{color: '{ORANGE}', width: 2.5}}, itemStyle: {{color: '{ORANGE}'}}}}
+    ]
+  }});
+  document.getElementById('k1').textContent = f2(P.g[0]) + ' pp';
+  document.getElementById('k2l').textContent = perm ? 'Extra price growth per year in the long run' : 'Extra price growth in year 1';
+  document.getElementById('k2').textContent = f2(perm ? B * c / (1 - R) : P.g[1]) + ' pp';
+  document.getElementById('k3').textContent = f2(P.cum[T - 1]) + '%';
+  document.getElementById('txt').innerHTML = perm
+    ? 'If credit grows <b>' + c + (c == 1 ? ' percentage point' : ' percentage points') + '</b> faster <i>every</i> year, house price growth keeps rising ' +
+      'until it settles at <b>' + f2(B * c / (1 - R)) + ' points</b> a year: ' + B.toFixed(3) + ' × ' + c +
+      ' / (1 − ' + R.toFixed(3) + '). Half of each year\\'s extra growth carries over to the next.'
+    : 'A one-off push of <b>' + c + (c == 1 ? ' percentage point' : ' percentage points') + '</b> raises price growth by ' + f2(P.g[0]) + ' points at once; ' +
+      'the extra growth then halves every year, but prices stay about <b>' + f2(P.cum[T - 1]) + '%</b> higher.';
+}}
+document.getElementById('cs').addEventListener('input', update);
+document.getElementById('m-once').addEventListener('click', e => {{ perm = false; e.target.classList.add('on');
+  document.getElementById('m-perm').classList.remove('on'); update(); }});
+document.getElementById('m-perm').addEventListener('click', e => {{ perm = true; e.target.classList.add('on');
+  document.getElementById('m-once').classList.remove('on'); update(); }});
+update();
+window.addEventListener('resize', () => chart.resize());
+"""
+    return _page(body, script)
+
+
+# ---------------------------------------------------------------------------------------------------
+def supply_explorer(dereg_coef: float, inter_coef: float) -> str:
+    """Effect of one more restriction lifted on house price growth, by how easily new houses can be built."""
+    body = f"""
+<div class="controls">
+  <span style="font-size:15px">How easily can new houses be built? (supply elasticity)</span>
+  <span class="year" id="ev" style="font-size:24px;min-width:56px"></span>
+  <input type="range" id="es" min="0.5" max="5" step="0.1" value="1.0" aria-label="Supply elasticity">
+</div>
+<div class="hint">Low = little free land, strict zoning (e.g. coastal cities). High = flat land, easy to build.</div>
+<div id="c" class="chart" style="height:300px"></div>
+<p class="sentence" id="txt"></p>"""
+
+    script = f"""
+const A = {dereg_coef} * 100, G = {inter_coef} * 100;   // percentage points
+const TIP = -A / G;
+const el = document.getElementById('c');
+const chart = echarts.init(el, null, {{renderer: 'svg'}});
+const xs = []; for (let e = 0.5; e <= 5.001; e += 0.1) xs.push(+e.toFixed(1));
+const eff = e => A + G * e;
+const f2 = v => (v >= 0 ? '+' : '') + v.toFixed(2);
+function update() {{
+  const e = +document.getElementById('es').value;
+  document.getElementById('ev').textContent = e.toFixed(1);
+  chart.setOption({{
+    animation: false, textStyle: {{fontFamily: 'inherit'}},
+    grid: {{left: 56, right: 16, top: 20, bottom: 42}},
+    tooltip: {{trigger: 'axis', valueFormatter: v => f2(v) + ' pp'}},
+    xAxis: {{type: 'value', min: 0.5, max: 5, name: 'Supply elasticity', nameLocation: 'middle', nameGap: 26,
+      nameTextStyle: {{color: '{MUTED}'}}, axisLabel: {{color: '{MUTED}'}}, splitLine: {{show: false}}}},
+    yAxis: {{type: 'value', min: -2, max: 2.5, axisLabel: {{color: '{MUTED}', formatter: v => v + ' pp'}},
+      splitLine: {{lineStyle: {{color: '#EEF0F4'}}}}}},
+    series: [{{type: 'line', name: 'Extra price growth per restriction lifted', data: xs.map(x => [x, +eff(x).toFixed(3)]),
+      symbol: 'none', lineStyle: {{color: '{BLUE}', width: 3}},
+      markArea: {{silent: true, data: [
+        [{{xAxis: 0.5, itemStyle: {{color: 'rgba(200,90,60,0.07)'}}, name: 'prices react',
+          label: {{color: '{ORANGE}', position: 'insideTop'}}}}, {{xAxis: TIP}}],
+        [{{xAxis: TIP, itemStyle: {{color: 'rgba(46,139,87,0.07)'}}, name: 'builders react instead',
+          label: {{color: '{GREEN}', position: 'insideTop'}}}}, {{xAxis: 5}}]]}},
+      markLine: {{symbol: 'none', silent: true, data: [
+        {{yAxis: 0, lineStyle: {{color: '#9AA3B2', type: 'solid', width: 1}}, label: {{show: false}}}},
+        {{xAxis: +TIP.toFixed(2), lineStyle: {{color: '{PURPLE}', type: 'dashed'}},
+          label: {{formatter: 'turning point ' + TIP.toFixed(1), color: '{PURPLE}'}}}}]}},
+      markPoint: {{symbol: 'circle', symbolSize: 14, silent: true,
+        itemStyle: {{color: '{ORANGE}', borderColor: '#fff', borderWidth: 2}},
+        data: [{{coord: [e, +eff(e).toFixed(3)]}}]}}}}]
+  }});
+  const v = eff(e);
+  document.getElementById('txt').innerHTML = v > 0
+    ? 'Where the elasticity is <b>' + e.toFixed(1) + '</b>, each restriction lifted goes along with house prices growing ' +
+      '<b>' + f2(v) + ' percentage points</b> faster per year. Extra credit meets a fixed stock of houses, so prices rise.'
+    : 'Where the elasticity is <b>' + e.toFixed(1) + '</b>, the effect on prices is <b>' + f2(v) + ' points</b>: ' +
+      'builders can respond to the extra demand with new houses, so prices barely move.';
+}}
+document.getElementById('es').addEventListener('input', update);
+update();
+window.addEventListener('resize', () => chart.resize());
 """
     return _page(body, script)
 
