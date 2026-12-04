@@ -18,7 +18,7 @@ st.markdown(f"""
   <div class="bignums">
     <div><b>{counties:,}</b><span>US counties</span></div>
     <div><b>12</b><span>years, 1994–2005</span></div>
-    <div><b>42</b><span>of 50 states opening up to other banks</span></div>
+    <div><b>42</b><span>of 50 states opened up</span></div>
     <div><b>{b:.2f}</b><span>% faster price growth per 1% more credit</span></div>
   </div>
 </div>""", unsafe_allow_html=True)
