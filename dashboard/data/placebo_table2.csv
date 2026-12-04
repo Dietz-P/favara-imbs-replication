@@ -1,0 +1,7 @@
+lender,measure,coef,se,nobs,paper_coef,paper_se
+Commercial banks,Number of loans,0.028,0.010,10992,0.028,0.010
+Commercial banks,Loan volume,0.029,0.012,10992,0.029,0.012
+Commercial banks,Loan to income,0.029,0.011,10991,0.029,0.011
+Placebo lenders,Number of loans,0.002,0.008,10580,0.002,0.008
+Placebo lenders,Loan volume,0.001,0.008,10580,0.001,0.008
+Placebo lenders,Loan to income,0.001,0.008,10579,0.001,0.008
