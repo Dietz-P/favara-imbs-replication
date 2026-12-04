@@ -270,6 +270,13 @@ def write_dashboard(res: pd.DataFrame):
                         "first_stage_F": r.first_stage_F, "nobs": r.nobs})
     pd.DataFrame(out).to_csv(DASHBOARD_DATA / "robustness_results.csv", index=False)
 
+    # Table 2 (placebo) for the step-by-step method section of the website
+    a = res[res.check.str.startswith("A")]
+    lenders, measures = a.spec.str.split(": ", n=1, expand=True).T.values
+    pd.DataFrame({"lender": lenders, "measure": measures, "coef": a.coef.values, "se": a.se.values,
+                  "nobs": a.nobs.values, "paper_coef": a.paper_coef.values, "paper_se": a.paper_se.values}
+                 ).to_csv(DASHBOARD_DATA / "placebo_table2.csv", index=False)
+
 
 def write_tables(res: pd.DataFrame):
     res.to_csv(TABLES / "robustness_all.csv", index=False)
