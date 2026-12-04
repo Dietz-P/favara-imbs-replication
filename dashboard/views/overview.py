@@ -18,7 +18,7 @@ st.markdown(f"""
   <div class="bignums">
     <div><b>{counties:,}</b><span>US counties</span></div>
     <div><b>12</b><span>years, 1994–2005</span></div>
-    <div><b>50</b><span>states changing their rules</span></div>
+    <div><b>42</b><span>of 50 states opening up to other banks</span></div>
     <div><b>{b:.2f}</b><span>% faster price growth per 1% more credit</span></div>
   </div>
 </div>""", unsafe_allow_html=True)
@@ -112,7 +112,7 @@ with c_chart:
 section("Explore", "What you will find on this site")
 cards = [
     ("views/policy.py", ":material/map:", "The policy",
-     "Watch 50 states open up to out-of-state banks, year by year, next to their house prices."),
+     "Watch the states open up to out-of-state banks, year by year, next to their house prices."),
     ("views/method.py", ":material/account_tree:", "Method",
      "How to tell cause from effect, step by step, with a built-in reality check."),
     ("views/results.py", ":material/insights:", "Results",

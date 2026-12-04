@@ -280,8 +280,9 @@ with tab_panel:
         "(b) Solve 0.507 = ρ − (1 + ρ)/10: ρ = (0.507 + 0.1)/0.9 ≈ **0.67** (bias ≈ −0.17).\n\n"
         "(c) β/(1 − ρ) rises from 0.141/0.493 ≈ **0.29** to 0.141/0.326 ≈ **0.43**: the long-run effect could be "
         "half again as large. (The approximation is for a simple AR(1); treat it as an order of magnitude.)\n\n"
-        "(d) Take first differences and instrument the differenced lag with Δp_{i,t−2} (Anderson–Hsiao), or "
-        "drop the lag (our robustness check: the effect rises to 0.315).",
+        "(d) Take first differences and instrument the differenced lag with Δp_{i,t−2} (Anderson–Hsiao) or with "
+        "further lags (GMM, which the authors use in an addendum to the paper), or drop the lag (our robustness "
+        "check: the effect rises to 0.315).",
         [r"\hat\rho\approx\rho-\frac{1+\rho}{T-1}\;\Rightarrow\;\rho\approx\frac{0.507+0.1}{0.9}\approx 0.67,"
          r"\qquad\frac{0.141}{1-0.67}\approx 0.43"],
     )
