@@ -17,7 +17,17 @@ callout("read", "NUMBERS YOU NEED",
         "0.0243 · D − 0.0084 · D × elasticity. 1,018 counties in about 50 states, 11,107 county-years, 1994–2005.")
 
 
+callout("look", "WHERE TO START",
+        "The three <b>core questions</b> are at the end of the <a href='/results' target='_self'>Results</a> page. "
+        "Everything below is optional extra practice, sorted by course topic. Pick a level to see fewer "
+        "exercises at a time.")
+LEVELS = ["Easy", "Medium", "Hard"]
+shown = st.pills("Show exercises", LEVELS, selection_mode="multi", default=LEVELS) or LEVELS
+
+
 def exercise(title: str, level: str, question: str, solution: str, latex: list[str] | None = None):
+    if level not in shown:
+        return
     with st.container(border=True):
         st.markdown(f"**{title}** · {level}")
         st.markdown(question)
@@ -124,7 +134,11 @@ with tab_iv:
         "The interpretation (as in the lecture's Mroz example): if the exclusion restriction holds, deregulation "
         "raises prices by 1 pp *only because* it raises credit growth by 7.3 pp. Caveat: the two published tables "
         "use slightly different samples (12,214 vs. 11,107 county-years), so the ratio is approximate. Also, a ratio "
-        "of two separately estimated coefficients has no ready-made standard error, while 2SLS provides one.",
+        "of two separately estimated coefficients has no ready-made standard error, while 2SLS provides one.\n\n"
+        "Why not the 2.8 pp of the placebo chart on the Method page? That first stage is the paper's Table 2: "
+        "unweighted, with lagged credit growth among the controls and errors clustered by state. The first stage "
+        "behind 0.141 is weighted by state and uses Table 5's controls. Same idea, different regression, so the "
+        "two numbers need not match.",
         [r"\hat\beta_{IV}=\frac{\hat\pi_{yz}}{\hat\pi_{xz}}\;\Rightarrow\;\hat\pi_{xz}=\frac{0.0103}{0.141}\approx 0.073"],
     )
     exercise(
@@ -159,14 +173,14 @@ with tab_iv:
         "exogeneity and exclusion).",
     )
     exercise(
-        "I5 · Violated exclusion restriction", "Hard",
+        "I5 · Violated exclusion restriction (same as Results, Question 3)", "Hard",
         "Interstate branching also made credit cheaper for small firms. Suppose deregulation raises house prices "
         "directly by δ > 0 (through local incomes), with first stage π > 0. Derive plim β̂_IV. If 0.3 pp of the "
         "1.03 pp reduced-form effect came through this channel, what would the true β be?",
         "The structural error contains δ·D, so Cov(D, ε) = δ Var(D) and plim β̂_IV = β + δ/π: **upward** bias. Since "
-        "β̂_IV = ρ_RF/π, the bias share is δ/ρ_RF = 0.3/1.03 ≈ 0.29, so β ≈ 0.141 × (1 − 0.29) ≈ **0.10**.",
+        "β̂_IV = θ/π (θ = reduced form), the bias share is δ/θ = 0.3/1.03 ≈ 0.29, so β ≈ 0.141 × (1 − 0.29) ≈ **0.10**.",
         [r"\operatorname{plim}\hat\beta_{IV}=\beta+\frac{\text{Cov}(D,\varepsilon)}{\text{Cov}(D,\Delta c)}"
-         r"=\beta+\frac{\delta}{\pi},\qquad \beta=\hat\beta_{IV}\Bigl(1-\frac{\delta}{\rho_{RF}}\Bigr)\approx 0.10"],
+         r"=\beta+\frac{\delta}{\pi},\qquad \beta=\hat\beta_{IV}\Bigl(1-\frac{\delta}{\theta}\Bigr)\approx 0.10"],
     )
     exercise(
         "I6 · Testing", "Hard",

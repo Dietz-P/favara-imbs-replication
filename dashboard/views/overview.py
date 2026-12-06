@@ -44,7 +44,7 @@ with st.container(border=True):
             "**Result.** When credit grows 1 percent faster, house prices grow about **0.14 percent** faster. "
             "We get exactly the same number. But once we allow for the fact that counties in the same state "
             "are hit by the same shocks, we can no longer be sure the effect is not zero, and with public "
-            "house price data it shrinks."
+            "house price data it shrinks. If every county counts equally, it even turns negative."
         )
 for_economists(
     "Panel IV (2SLS) with county and year fixed effects, US counties 1994–2005. Outcome: Δlog house price index "
@@ -68,7 +68,7 @@ if t5 is not None and len(t5):
 se_state = rob_value("Errors grouped by state", "se")
 fhfa_coef = rob_value("Public FHFA house prices", "coef")
 if se_state is not None:
-    k3.metric("Honest margin of error", f"± {1.96 * se_state:.2f}", border=True,
+    k3.metric("Margin of error, state level", f"± {1.96 * se_state:.2f}", border=True,
               help="Range of plausible values once we allow counties in the same state to share shocks. "
                    "It is larger than the effect itself, so zero cannot be ruled out. "
                    f"(95% confidence interval, standard errors clustered by state: {se_state:.3f}.)")

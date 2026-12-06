@@ -177,7 +177,7 @@ QUESTIONS = [
         "This violates the exclusion restriction: deregulation D affects house prices not only through mortgage "
         "credit L, so δ·D ends up in the error term. Then plim β̂_IV = β + Cov(D, ε) / Cov(D, Δlog L) = β + δ/π. "
         "With δ > 0 and π > 0 the bias is upward, so the IV estimate overstates the effect of credit. Since "
-        "β̂_IV = ρ/π (reduced form over first stage), the bias as a share of the estimate is δ/ρ = 0.3/1.03 ≈ 0.29, "
+        "β̂_IV = θ/π (reduced form θ over first stage π), the bias as a share of the estimate is δ/θ = 0.3/1.03 ≈ 0.29, "
         "so the true elasticity would be about 0.141 × (1 − 0.29) ≈ 0.10 instead of 0.14. Controlling for income "
         "growth does not fully solve this, because income is itself affected by deregulation (a bad control).",
     ),

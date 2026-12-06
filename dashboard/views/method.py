@@ -156,11 +156,11 @@ st.markdown(
 with st.container(border=True):
     st.iframe(mechanism(beta_iv()), height="content")
 for_economists(
-    "Piece 1 is the first stage (π), piece 2 the reduced form (ρ, paper's Table 4: 0.0103 per index point). "
-    "The IV estimate is β = ρ/π (here obtained by 2SLS on the joint sample, weighted, which is why it cannot be "
+    "Piece 1 is the first stage (π), piece 2 the reduced form (θ, paper's Table 4: 0.0103 per index point; ρ is "
+    "kept for the persistence of price growth, 0.507). The IV estimate is β = θ/π (here obtained by 2SLS on the joint sample, weighted, which is why it cannot be "
     "computed by hand from Table 2 and Table 4). The 'through lending alone' condition is the exclusion "
     "restriction. If the policy also has a direct effect δ on prices, plim β̂_IV = β + δ/π, so with a share "
-    "s = δ/ρ of the reduced form bypassing credit the true β is β̂_IV·(1 − s). This is what the slider computes; "
+    "s = δ/θ of the reduced form bypassing credit the true β is β̂_IV·(1 − s). This is what the slider computes; "
     "see Question 3 on the Results page."
 )
 
@@ -191,6 +191,74 @@ for_economists(
     "Signal strength = first-stage F statistic of the excluded instrument, computed with the same standard errors "
     "as the row (HAC within county, or clustered by state). Rule of thumb F > 10 (Staiger & Stock 1997; Stock, Wright & Yogo 2002). With a weak instrument "
     "2SLS is biased towards OLS and Wald intervals have poor coverage; Anderson–Rubin sets remain valid."
+)
+
+# --- Simulator: OLS vs IV under the course's sources of bias ------------------------------------------------
+section("Try it yourself", "Why the simple comparison and the rule-change method disagree")
+st.markdown(
+    "This is a **simulated** world, not the paper's data. In it, credit truly raises prices by **0.14**. Turn the "
+    "dials to add the problems from the course and watch what the two methods estimate in 300 repeated samples."
+)
+sim_ctrl, sim_chart = st.columns([1, 2])
+with sim_ctrl:
+    gamma = st.slider("Prices push credit (feedback strength)", 0.0, 1.5, 0.8, 0.1,
+                      help="Story 2: rising prices make banks lend more. Creates simultaneity bias.")
+    noise = st.slider("Share of measured lending that is pure noise", 0.0, 0.9, 0.0, 0.1,
+                      help="Classical measurement error in credit growth. Pulls the simple estimate towards zero.")
+    pi = st.slider("How strongly the rule change moves lending", 0.02, 1.0, 0.5, 0.02,
+                   help="Instrument strength. Small values = weak instrument.")
+
+
+@st.cache_data
+def simulate(gamma: float, noise: float, pi: float, beta: float = 0.14, n: int = 1000, reps: int = 300):
+    rng = np.random.default_rng(7)
+    d = rng.normal(size=(reps, n))
+    e1, e2 = rng.normal(size=(reps, n)), rng.normal(size=(reps, n))
+    c_true = (pi * d + gamma * e1 + e2) / (1 - gamma * beta)
+    p = beta * c_true + e1
+    var_c = c_true.var(axis=1, keepdims=True)
+    eta = rng.normal(size=(reps, n)) * np.sqrt(var_c * noise / (1 - noise)) if noise > 0 else 0
+    c = c_true + eta
+    dm = lambda x: x - x.mean(axis=1, keepdims=True)
+    c, p, d = dm(c), dm(p), dm(d)
+    ols = (c * p).sum(1) / (c * c).sum(1)
+    iv = (d * p).sum(1) / (d * c).sum(1)
+    fs = (d * c).sum(1) / (d * d).sum(1)
+    resid = c - fs[:, None] * d
+    f_stat = fs ** 2 / ((resid ** 2).sum(1) / (n - 2) / (d * d).sum(1))
+    return ols, iv, float(np.median(f_stat))
+
+
+ols_s, iv_s, f_med = simulate(gamma, noise, pi)
+with sim_chart:
+    fig = go.Figure()
+    clip = lambda x: np.clip(x, -0.5, 1.0)
+    fig.add_trace(go.Histogram(x=clip(ols_s), name="Simple comparison (OLS)", marker_color=GREY, opacity=0.75,
+                               xbins=dict(start=-0.5, end=1.0, size=0.02)))
+    fig.add_trace(go.Histogram(x=clip(iv_s), name="Using the rule change (IV)", marker_color=BLUE, opacity=0.6,
+                               xbins=dict(start=-0.5, end=1.0, size=0.02)))
+    fig.add_vline(x=0.14, line_dash="dash", line_color=ORANGE)
+    fig.add_annotation(x=0.14, y=1.04, yref="paper", text="True effect 0.14", showarrow=False,
+                       font=dict(color=ORANGE, size=12))
+    fig.update_layout(barmode="overlay", height=330, margin=dict(l=0, r=0, t=30, b=0),
+                      xaxis_title="Estimated effect in each simulated sample (cut at −0.5 and 1.0)",
+                      yaxis_title="Samples", legend=dict(orientation="h", y=-0.3))
+    st.plotly_chart(fig, width="stretch")
+m1, m2, m3 = st.columns(3)
+m1.metric("Simple comparison, typical result", f"{np.median(ols_s):.3f}", border=True)
+m2.metric("Rule-change method, typical result", f"{np.median(iv_s):.3f}", border=True)
+m3.metric("Signal strength (F)", f"{f_med:.0f}", border=True,
+          help="Median first-stage F across the simulated samples. Below about 10 counts as weak.")
+callout("look", "WHAT TO TRY",
+        "1) Feedback only: the simple comparison lands <b>above</b> 0.14, the rule-change method on it. "
+        "2) Set feedback to 0 and add noise: the simple comparison falls <b>towards zero</b>, as in the paper "
+        "(0.005). 3) Push the rule-change strength towards 0.02: the signal turns weak, and the rule-change "
+        "estimates spread out and drift towards the simple comparison.")
+for_economists(
+    "Data-generating process: Δp = β Δc* + ε₁, Δc* = γ Δp + π D + ε₂ (Exercise B1), observed Δc = Δc* + η with "
+    "Var(η)/Var(Δc) set by the noise slider (Exercise B2). OLS = Cov(Δc, Δp)/Var(Δc); IV = Wald ratio "
+    "Cov(D, Δp)/Cov(D, Δc). N = 1,000 per sample, 300 samples, fixed seed. Illustrates simultaneity bias, "
+    "attenuation bias, and weak-instrument bias towards OLS (lecture 2c, 1/F rule)."
 )
 next_page("views/results.py", "What the paper finds")
 footer()

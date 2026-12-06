@@ -46,8 +46,9 @@ ROB_TAKEAWAY = {
         "are not independent. Allowing for that leaves the estimate unchanged but almost doubles the margin of "
         "error: <b>zero can no longer be ruled out</b>.",
     "How counties are weighted": "The paper gives every <i>state</i> the same weight. If every <i>county</i> "
-        "counts equally instead, the effect <b>turns slightly negative</b>: the result rests on states with few "
-        "counties.",
+        "counts equally instead, the effect becomes <b>negative and clearly different from zero</b> (−0.034, "
+        "plausible range −0.06 to −0.01). The signal is strong in this version (43), so this is no weak-signal "
+        "accident: the positive answer rests on giving states with few counties a large weight.",
     "Which controls are used": "Dropping last year's price growth or all extra variables makes the effect "
         "<b>larger</b> (about 0.3), so the paper's choice is the cautious one.",
     "Which house price data": "With freely available FHFA prices the effect falls to <b>about 0.05</b> and "
@@ -168,10 +169,10 @@ with st.container(border=True):
         "**Convincing:** the rule change really did increase lending, and only by the banks it applied to, also "
         "with the more honest margins of error.\n\n"
         "**Less convincing:** the size of the effect on house prices. It is no longer clearly different from zero "
-        "once counties in the same state may share shocks, it depends on how counties are weighted, and it "
-        "shrinks with public house price data.\n\n"
-        "**So:** more credit probably did raise house prices, but 0.14 is a hint about the direction rather than "
-        "a precise number."
+        "once counties in the same state may share shocks, it **turns negative** when every county counts equally "
+        "(with a strong signal), and it shrinks with public house price data.\n\n"
+        "**So:** the rule change clearly raised lending. Whether that extra lending raised house prices, and by "
+        "how much, depends on choices the data cannot settle. 0.14 is one possible answer, not a precise number."
     )
 next_page("views/exercises.py", "Practise with exam-style exercises")
 footer()
