@@ -83,8 +83,8 @@ fhfa = load_csv("fhfa_state_year.csv")
 c_text, c_chart = st.columns([1, 2])
 with c_text:
     st.markdown(
-        "In the years the paper studies, US house prices rose every single year. From 2006 they fell, banks "
-        "failed and the world slid into the 2008 financial crisis.\n\n"
+        "In the years the paper studies, US house prices rose every single year. From 2006 the boom slowed, "
+        "banks failed, the world slid into the 2008 financial crisis, and from 2009 prices fell.\n\n"
         "A big question since then: **was cheap and easy mortgage credit one of the causes of the boom?** If "
         "yes, rules on how much and to whom banks may lend are also tools to prevent the next bubble.\n\n"
         "The paper answers this question for 1994–2005, when no one yet knew how the story would end."
