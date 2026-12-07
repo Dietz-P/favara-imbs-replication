@@ -53,10 +53,6 @@ with s_chart:
         xs = np.array([0, 3.4])
         fig.add_trace(go.Scatter(x=xs, y=intercept + slope * xs, mode="lines", hoverinfo="skip",
                                  line=dict(color=ORANGE, width=2, dash="dash"), showlegend=False))
-        for st_, ax, ay in [("CA", 40, -20), ("IA", 40, 30)]:
-            row = sc[sc["state"] == st_].iloc[0]
-            fig.add_annotation(x=row["dereg_index"], y=row["median_growth"], ax=ax, ay=ay, arrowhead=2,
-                               text=f"{row['name']}", font=dict(size=11, color=GREY), arrowcolor=GREY)
         fig.update_layout(height=380, margin=dict(l=0, r=0, t=10, b=0))
         st.plotly_chart(fig, width="stretch")
         st.caption(f"One dot per state. Dashed line: best straight-line fit (correlation {corr:.2f}). "
