@@ -83,8 +83,8 @@ fhfa = load_csv("fhfa_state_year.csv")
 c_text, c_chart = st.columns([1, 2])
 with c_text:
     st.markdown(
-        "In the years the paper studies, US house prices rose every single year. From 2006 they fell, banks "
-        "failed and the world slid into the 2008 financial crisis.\n\n"
+        "In the years the paper studies, US house prices rose every single year. From 2006 the boom slowed, "
+        "banks failed, the world slid into the 2008 financial crisis, and from 2009 prices fell.\n\n"
         "A big question since then: **was cheap and easy mortgage credit one of the causes of the boom?** If "
         "yes, rules on how much and to whom banks may lend are also tools to prevent the next bubble.\n\n"
         "The paper answers this question for 1994–2005, when no one yet knew how the story would end."
@@ -97,13 +97,19 @@ with c_chart:
         colors = [ORANGE if v < 0 else BLUE for v in us["median_growth"]]
         fig = go.Figure(go.Bar(x=us["year"], y=us["median_growth"], marker_color=colors,
                                hovertemplate="%{x}: %{y:.1f}%<extra></extra>"))
-        fig.add_vrect(x0=1993.5, x1=2005.5, fillcolor="rgba(40,80,160,0.07)", line_width=0)
-        fig.add_annotation(x=1999.5, y=7.6, text="<b>The paper's years</b>", showarrow=False,
-                           font=dict(color=BLUE, size=13))
-        fig.add_annotation(x=2010, y=-3.2, ax=-10, ay=-60, text="Prices fall<br>2009–2012", showarrow=True,
-                           arrowhead=2, arrowcolor=ORANGE, font=dict(color=ORANGE, size=12))
-        fig.update_layout(height=330, margin=dict(l=0, r=0, t=10, b=0), yaxis_title="House price growth, %",
-                          yaxis_range=[-4.5, 8.5], showlegend=False)
+        phases = [(1989.5, 1993.5, "Before<br>the 1994 law", "rgba(150,150,150,0.08)", "dimgrey"),
+                  (1993.5, 2005.5, "<b>Paper's years:</b> states open up", "rgba(40,80,160,0.08)", BLUE),
+                  (2005.5, 2008.5, "Growth<br>slows", "rgba(200,90,60,0.05)", ORANGE),
+                  (2008.5, 2012.5, "Prices<br>fall", "rgba(200,90,60,0.12)", ORANGE)]
+        for x0, x1, label, fill, color in phases:
+            fig.add_vrect(x0=x0, x1=x1, fillcolor=fill, line_width=0, layer="below")
+            fig.add_annotation(x=(x0 + x1) / 2, y=9.6, text=label, showarrow=False, yanchor="top",
+                               font=dict(color=color, size=11))
+        fig.update_layout(height=360, margin=dict(l=0, r=0, t=40, b=0), yaxis_title="House price growth, %",
+                          yaxis_range=[-4.5, 10], showlegend=False,
+                          title=dict(text="In the typical US county, house prices rose every year until 2008, "
+                                          "then fell 2009–2012",
+                                     font=dict(size=15), x=0, xanchor="left"))
         st.plotly_chart(fig, width="stretch")
         st.caption("Median yearly change of house prices across all US counties covered by the FHFA index "
                    "(public data, repeat sales). Our own calculation, `scripts/04_website_data.py`.")

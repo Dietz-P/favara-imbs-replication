@@ -90,6 +90,11 @@ STYLE = """
 .rule .t {font-weight: 700; margin: .1rem 0 .2rem;}
 .rule .d {font-size: .93rem; color: #374151;}
 .nextlink {margin-top: 1.4rem;}
+.mode {display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .08em; padding: 2px 9px;
+       border-radius: 5px; margin: .2rem 0 .35rem;}
+.mode.static {background: #ECEEF1; color: #4B5563;}
+.mode.live {background: #E3F3EA; color: #2E8B57;}
+.modehint {font-size: .88rem; color: #6B7280; margin: -.2rem 0 .4rem;}
 </style>
 """
 
@@ -160,6 +165,17 @@ def section(kicker: str, title: str):
 def callout(kind: str, title: str, html: str):
     """Coloured box: kind = 'look' (what to look for), 'read' (how to read), 'care' (be careful)."""
     st.markdown(f'<div class="callout {kind}"><div class="t">{title}</div>{html}</div>', unsafe_allow_html=True)
+
+
+def mode_label(live: bool, hint: str = ""):
+    """Tag above a chart: STATIC (as printed in a paper) or INTERACTIVE (same data, explorable)."""
+    tag = '<span class="mode live">INTERACTIVE</span>' if live else '<span class="mode static">STATIC</span>'
+    st.markdown(tag + (f'<div class="modehint">{hint}</div>' if hint else ""), unsafe_allow_html=True)
+
+
+def stars(coef: float, se: float) -> str:
+    t = abs(coef / se) if se else 0
+    return "***" if t > 2.576 else "**" if t > 1.96 else "*" if t > 1.645 else ""
 
 
 def next_page(page: str, label: str):

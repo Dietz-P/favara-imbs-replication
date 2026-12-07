@@ -1,8 +1,10 @@
 """The policy: interstate branching deregulation, shown on two live maps."""
+import plotly.graph_objects as go
 import streamlit as st
 
 from charts import policy_map
-from common import callout, footer, for_economists, load_csv, load_dereg, missing, next_page, page_header, section
+from common import (callout, footer, for_economists, load_csv, load_dereg, missing, mode_label, next_page,
+                    page_header, section)
 
 page_header("The policy", "A rule change that hit states at different times",
             "Where does the extra credit in this study come from? From a 1994 federal law that each state "
@@ -52,6 +54,22 @@ fhfa = load_csv("fhfa_state_year.csv")
 if dereg is None:
     missing("scripts/01_data_cleaning.py")
 else:
+    mode_label(False, "Two snapshots, as a paper would print them: before the law and at the end of the "
+                      "paper's period. Darker blue = more restrictions dropped.")
+    s1, s2 = st.columns(2)
+    for col, year in ((s1, 1994), (s2, 2005)):
+        snap = dereg[(dereg["year"] == year) & dereg["state"].notna()]
+        fig = go.Figure(go.Choropleth(
+            locations=snap["state"], z=snap["dereg_index"], locationmode="USA-states", zmin=0, zmax=4,
+            colorscale=[[0, "#E4E9F2"], [0.25, "#B9C8E6"], [0.5, "#7F9BD0"], [0.75, "#4A6EB5"], [1, "#1E3F8A"]],
+            marker_line_color="white", marker_line_width=0.6, showscale=year == 2005,
+            colorbar=dict(title="Dropped", tickvals=[0, 1, 2, 3, 4], len=0.8, thickness=10)))
+        fig.update_layout(geo=dict(scope="usa", bgcolor="rgba(0,0,0,0)"), height=250,
+                          margin=dict(l=0, r=0, t=30, b=0),
+                          title=dict(text=f"<b>{year}</b>: {int((snap['dereg_index'] >= 1).sum())} states "
+                                          "had dropped at least one restriction", font=dict(size=13), x=0.02))
+        col.plotly_chart(fig, width="stretch", config={"staticPlot": True}, key=f"snap{year}")
+    mode_label(True, "All years in between, and house prices next to the rules. Drag, play, hover a state.")
     with st.container(border=True):
         st.iframe(policy_map(dereg, fhfa), height="content")
     st.caption("State borders: Plotly. House prices: median yearly change across a state's counties, FHFA "

@@ -4,8 +4,8 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from common import (BLUE, GREY, ORANGE, TABLES, callout, footer, for_economists, load_csv, missing, next_page,
-                    page_header, section)
+from common import (BLUE, GREY, ORANGE, TABLES, callout, footer, for_economists, load_csv, missing, mode_label,
+                    next_page, page_header, section)
 
 page_header("Robustness", "How much does the 0.14 depend on the researchers' choices?",
             "Every study involves choices. We changed them one at a time and checked whether the answer survives.")
@@ -80,6 +80,59 @@ else:
         "the 10,272 county-years where both indices exist."
     )
 
+    # --- B: model switcher ----------------------------------------------------------------------------------
+    section("Your turn", "Make one choice yourself and see what happens to the answer")
+    base = rob[rob["group"] == "Original"].iloc[0]
+    alts = rob[rob["group"] != "Original"]
+    WHY = {
+        "Errors grouped by state": "Counties in the same state share shocks, so we measure uncertainty state by state.",
+        "Every county counts equally": "The paper gives every state the same weight; here each county counts once.",
+        "Without last year's price growth": "Last year's price growth is left out of the calculation.",
+        "Without any controls": "No extra variables (income, population, competition between banks).",
+        "Public FHFA house prices": "Free house price data from the US housing agency instead of Moody's.",
+        "Moody's, same counties as FHFA": "Moody's prices again, but only on the counties FHFA also covers.",
+    }
+    mode_label(True, "Pick a choice. The big number, the chart and the sentence update.")
+    pick = st.segmented_control("Change one choice", list(alts["label"]), default=list(alts["label"])[0],
+                                required=True, key="rob_pick")
+    r = alts[alts["label"] == pick].iloc[0]
+    lo, hi = r["coef"] - 1.96 * r["se"], r["coef"] + 1.96 * r["se"]
+    blo, bhi = base["coef"] - 1.96 * base["se"], base["coef"] + 1.96 * base["se"]
+    m1, m2, m3 = st.columns([1, 1, 2])
+    m1.metric("Effect with this choice", f"{r['coef']:.3f}", delta=f"{r['coef'] - base['coef']:+.3f} vs. paper",
+              delta_color="off", border=True)
+    m2.metric("Signal strength", f"{r['first_stage_F']:.1f}", border=True,
+              delta="strong (above 10)" if r["first_stage_F"] >= 10 else "weak (below 10)",
+              delta_color="normal" if r["first_stage_F"] >= 10 else "inverse",
+              help="How strongly the rule change moves lending (first-stage F). Below about 10 the answer can be "
+                   "misleading.")
+    with m3:
+        st.markdown(f"**What changes:** {WHY.get(pick, '')}")
+        if lo > 0:
+            verdict = "The range of plausible values stays <b>above zero</b>: the paper's answer survives."
+            kind = "look"
+        elif hi < 0:
+            verdict = "The whole range is <b>below zero</b>: more credit would have <i>lowered</i> prices."
+            kind = "care"
+        else:
+            verdict = "The range of plausible values <b>includes zero</b>: we cannot rule out that credit had no effect."
+            kind = "care"
+        callout(kind, f"95% RANGE: {lo:.2f} TO {hi:.2f}", verdict)
+    fig = go.Figure()
+    for y, name, c, l_, h_, col in [(1, "Paper's choice", base["coef"], blo, bhi, BLUE),
+                                     (0, pick, r["coef"], lo, hi, ORANGE if lo <= 0 <= hi or hi < 0 else BLUE)]:
+        fig.add_trace(go.Scatter(x=[l_, h_], y=[y, y], mode="lines", line=dict(color=col, width=8), opacity=0.35,
+                                 hoverinfo="skip", showlegend=False))
+        fig.add_trace(go.Scatter(x=[c], y=[y], mode="markers+text", marker=dict(size=13, color=col),
+                                 text=[f"{c:.3f}"], textposition="top center", showlegend=False,
+                                 hovertemplate=f"{name}: {c:.3f}<br>range {l_:.3f} to {h_:.3f}<extra></extra>"))
+    fig.add_vline(x=0, line_color="dimgrey", line_width=1)
+    fig.add_annotation(x=0, y=1.55, text="No effect", showarrow=False, font=dict(size=11, color="dimgrey"))
+    fig.update_layout(height=200, margin=dict(l=0, r=10, t=10, b=0),
+                      xaxis=dict(range=[-0.15, 0.62], title="Effect of credit on house prices (95% range)"),
+                      yaxis=dict(tickvals=[0, 1], ticktext=[pick, "Paper's choice"], range=[-0.6, 1.8]))
+    st.plotly_chart(fig, width="stretch", key="rob_switch_chart")
+
 # --- Confidence sets -------------------------------------------------------------------------------------
 section("When the signal is weak", "A range of plausible values that does not rely on a strong signal")
 c_chart, c_text = st.columns([3, 2])
@@ -138,17 +191,31 @@ ext = pd.DataFrame({
 })
 e_chart, e_text = st.columns([3, 2])
 with e_chart:
+    st.markdown("**Same counties, same years: swapping Moody's for public prices cuts the effect by about "
+                "two thirds**")
+    show_ci = st.toggle("Show 95% ranges", value=False, key="fhfa_ci")
+    measures = list(dict.fromkeys(ext["measure"]))
     fig = go.Figure()
-    for data, color in [("Public FHFA prices", ORANGE), ("Moody's prices, same counties", BLUE)]:
+    for m in measures:
+        f_, mo = ext[(ext["measure"] == m) & (ext["data"] == "Public FHFA prices")].iloc[0], \
+            ext[(ext["measure"] == m) & (ext["data"] == "Moody's prices, same counties")].iloc[0]
+        fig.add_trace(go.Scatter(x=[f_["coef"], mo["coef"]], y=[m, m], mode="lines",
+                                 line=dict(color=GREY, width=3), hoverinfo="skip", showlegend=False))
+    for data, color, pos in [("Public FHFA prices", ORANGE, "middle left"),
+                             ("Moody's prices, same counties", BLUE, "middle right")]:
         g = ext[ext["data"] == data]
-        fig.add_trace(go.Bar(x=g["measure"], y=g["coef"], name=data, marker_color=color,
-                             text=[f"{v:.3f}" for v in g["coef"]], textposition="inside",
-                             error_y=dict(type="data", array=list(1.96 * g["se"]), color="dimgrey", thickness=1.2),
-                             hovertemplate="%{x}: %{y:.3f}<extra>" + data + "</extra>"))
-    fig.add_hline(y=0, line_color="grey", line_width=1)
-    fig.update_layout(barmode="group", height=360, margin=dict(l=0, r=0, t=30, b=0),
-                      yaxis_title="Effect of credit on house prices", legend=dict(orientation="h", y=1.12))
-    st.plotly_chart(fig, width="stretch")
+        fig.add_trace(go.Scatter(
+            x=g["coef"], y=g["measure"], mode="markers+text", name=data, marker=dict(size=15, color=color),
+            text=[f"  {v:.3f}  " for v in g["coef"]], textposition=pos, textfont=dict(color=color),
+            error_x=dict(type="data", array=list(1.96 * g["se"]), color=color, thickness=1.2,
+                         visible=show_ci),
+            customdata=g["se"], hovertemplate="%{y}: %{x:.3f} (± %{customdata:.3f})<extra>" + data + "</extra>"))
+    fig.add_vline(x=0, line_color="grey", line_width=1)
+    fig.update_layout(height=300, margin=dict(l=0, r=0, t=10, b=0),
+                      xaxis=dict(title="Effect of credit on house prices",
+                                 range=[-0.08, 0.36] if show_ci else [-0.02, 0.24]),
+                      yaxis=dict(autorange="reversed"), legend=dict(orientation="h", y=-0.28))
+    st.plotly_chart(fig, width="stretch", key="fhfa_dumbbell")
 with e_text:
     st.markdown(
         "The paper uses house prices from Moody's, which are not public. We re-ran the calculation with the "

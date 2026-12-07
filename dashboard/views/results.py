@@ -1,11 +1,15 @@
 """Results: main table, simple vs. IV comparison, effect over time, two calculators, exam-style questions."""
+import matplotlib
+
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
 import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
 from charts import impulse_responses, long_run, supply_explorer
 from common import (BLUE, GREY, ORANGE, TABLES, beta_iv, callout, footer, for_economists, load_csv, missing,
-                    next_page, page_header, section, table5)
+                    mode_label, next_page, page_header, section, stars, table5)
 
 page_header("Results", "How much do house prices react to more credit?",
             "The main number, how long the effect lasts, how it builds up over the years, and where it is "
@@ -17,18 +21,50 @@ t5 = table5()
 if t5 is None:
     missing("scripts/02_iv_regression.py")
 else:
-    show_paper = st.toggle("Compare with the published numbers", value=True)
-    out = pd.DataFrame({
-        "How credit is measured": t5["column"].str.replace(r"^\(\d\) ", "", regex=True),
-        "Effect (our replication)": t5["coef_ours"].round(3),
-        "± uncertainty": t5["se_ours"].round(3),
-    })
-    if show_paper:
-        out["Effect (paper)"] = t5["coef_paper"].round(3)
-        out["± uncertainty (paper)"] = t5["se_paper"].round(3)
-    out["Signal strength"] = t5["F_ours"].round(1)
-    out["County-years"] = t5["N_ours"].map("{:,}".format)
-    st.dataframe(out, hide_index=True, width="stretch")
+    names = t5["column"].str.replace(r"^\(\d\) ", "", regex=True).tolist()
+    t_static, t_live = st.columns([5, 6], gap="large")
+    with t_static:
+        mode_label(False, "Our replication of the paper's Table 5, laid out as in the paper.")
+        cells = {n: [f"{c:.3f}{stars(c, s)}", f"({s:.3f})", f"{f:.1f}", f"{int(n_):,}"]
+                 for n, c, s, f, n_ in zip(names, t5["coef_ours"], t5["se_ours"], t5["F_ours"], t5["N_ours"])}
+        static_tab = pd.DataFrame(cells, index=["Effect of credit growth", "", "Signal strength (F)",
+                                                "County-years"])
+        st.table(static_tab)
+        st.caption("Standard errors in parentheses. * p < 0.1, ** p < 0.05, *** p < 0.01.")
+    with t_live:
+        mode_label(True, "Same numbers. Pick how sure you want to be and compare with the published values.")
+        level = st.segmented_control("How sure do you want to be?", ["90%", "95%", "99%"], default="95%",
+                                     required=True, key="t5_level")
+        z = {"90%": 1.645, "95%": 1.96, "99%": 2.576}[level]
+        fig = go.Figure()
+        for i, (n, c, s, cp) in enumerate(zip(names, t5["coef_ours"], t5["se_ours"], t5["coef_paper"])):
+            lo, hi = c - z * s, c + z * s
+            col = BLUE if lo > 0 else ORANGE
+            fig.add_trace(go.Scatter(x=[lo, hi], y=[n, n], mode="lines", line=dict(color=col, width=7),
+                                     opacity=0.35, hoverinfo="skip", showlegend=False))
+            fig.add_trace(go.Scatter(x=[cp, c], y=[n, n], mode="lines", line=dict(color=GREY, width=1.5),
+                                     hoverinfo="skip", showlegend=False))
+            fig.add_trace(go.Scatter(x=[cp], y=[n], mode="markers", name="Published value",
+                                     marker=dict(size=11, color="white", line=dict(color=GREY, width=2)),
+                                     showlegend=i == 0, hovertemplate=f"Paper: {cp:.3f}<extra></extra>"))
+            fig.add_trace(go.Scatter(x=[c], y=[n], mode="markers", name="Our replication",
+                                     marker=dict(size=11, color=col), showlegend=i == 0,
+                                     hovertemplate=f"Ours: {c:.3f}<br>{level} range: {lo:.3f} to {hi:.3f}"
+                                                   "<extra></extra>"))
+        fig.add_vline(x=0, line_color="dimgrey", line_width=1)
+        fig.update_layout(height=290, margin=dict(l=0, r=10, t=10, b=0), xaxis_range=[-0.06, 0.34],
+                          xaxis_title=f"Effect of credit on house prices, {level} range of plausible values",
+                          yaxis=dict(autorange="reversed"), legend=dict(orientation="h", y=-0.35))
+        st.plotly_chart(fig, width="stretch")
+        crosses = [n for n, c, s in zip(names, t5["coef_ours"], t5["se_ours"]) if c - z * s <= 0]
+        if crosses:
+            callout("care", f"AT {level}",
+                    f"The range now includes zero for <b>{', '.join(crosses)}</b>: if you want to be this sure, "
+                    "the data cannot rule out that credit had no effect.")
+        else:
+            callout("look", f"AT {level}",
+                    "All three ranges stay above zero. Now try 99%. The published values (white dots) sit almost "
+                    "exactly on ours.")
     ecol1, ecol2 = st.columns(2)
     with ecol1:
         callout("read", "IN PLAIN ENGLISH",
@@ -79,11 +115,36 @@ for_economists(
 )
 
 # --- IRF ----------------------------------------------------------------------------------------------------
+@st.cache_resource
+def static_irf(df: pd.DataFrame):
+    """Paper-style Figure 3: black line, dashed 90% bands, no interaction."""
+    fig, axes = plt.subplots(1, 3, figsize=(11, 2.9), sharey=True)
+    for ax, name in zip(axes, ["Number of loans", "Loan volume", "Loan to income ratio"]):
+        d = df[df["series"] == name].sort_values("horizon")
+        ax.plot(d["horizon"], d["coef"], color="black", lw=1.6)
+        ax.plot(d["horizon"], d["coef"] + 1.645 * d["se"], color="black", lw=0.9, ls="--")
+        ax.plot(d["horizon"], d["coef"] - 1.645 * d["se"], color="black", lw=0.9, ls="--")
+        ax.axhline(0, color="grey", lw=0.8)
+        ax.set_title(name, fontsize=10)
+        ax.set_xlabel("Years after credit grows faster", fontsize=8.5)
+        ax.tick_params(labelsize=8)
+        for side in ("top", "right"):
+            ax.spines[side].set_visible(False)
+    axes[0].set_ylabel("Effect on house prices", fontsize=8.5)
+    fig.tight_layout()
+    return fig
+
+
 section("Over time", "How long does the effect on house prices last?")
 irf = load_csv("irf_house_prices.csv")
 if irf is None:
     missing("scripts/02b_impulse_responses.py")
 else:
+    mode_label(False, "The paper's Figure 3 as it would look in print: three panels, one for each way of "
+                      "measuring credit.")
+    st.pyplot(static_irf(irf), width="stretch")
+    mode_label(True, "Exactly the same numbers. What the print version cannot do: read off any year in all three "
+                     "panels at once.")
     callout("look", "WHAT TO LOOK FOR",
             "Each panel uses a different way of measuring credit. Hover over a year in any panel: the dashed line "
             "and the numbers above <b>all three</b> panels jump to that year. The effect is strongest about "
