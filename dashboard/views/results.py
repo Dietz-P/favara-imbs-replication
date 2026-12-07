@@ -205,47 +205,119 @@ for_economists(
 
 # --- Exam-style questions (PS4 requirement: below the charts) ---------------------------------------------
 section("Exam practice", "Test yourself")
-st.markdown("Three questions in the style of the course exam, getting harder. More on the "
+st.markdown("Three questions in the format of the course's mock exam: points per part, sub-questions that get "
+            "harder, and answers that need no calculator. Try each part before you open the answer. More on the "
             "[Exercises](/exercises) page.")
-QUESTIONS = [
-    (
-        "Question 1: The IV estimate is 0.141 and the coefficient on last year's house price growth is 0.507. "
-        "Interpret both numbers. What is the long-run effect of a permanent 1 percentage point increase in "
-        "credit growth?",
-        "Both variables are log changes, so 0.141 is an elasticity: if credit growth caused by deregulation is "
-        "1 percentage point higher, house price growth is about 0.14 percentage points higher in the same year, "
-        "holding the controls fixed. The 0.507 means price growth is persistent: half of this year's growth "
-        "carries over to next year. With a permanent shock, the effect builds up to "
-        "0.141 / (1 − 0.507) ≈ 0.29 in the long run (a geometric series).",
-    ),
-    (
-        "Question 2: The deregulation index varies only by state and year, but the paper's standard errors only "
-        "allow for correlation within a county over time. Why is this a problem, and what happens when we "
-        "cluster by state?",
-        "Counties in the same state receive the same deregulation shock and likely share other state-level "
-        "shocks (labour market, state policy), so their errors are correlated. Ignoring this treats about 1,000 "
-        "counties as independent pieces of information when the instrument really only has about 50 states "
-        "of variation, so standard errors are too small (Bertrand, Duflo and Mullainathan, 2004). With state "
-        "clusters the estimate stays 0.141, but the standard error rises from 0.069 to 0.129, so it is no "
-        "longer significant. The first-stage F falls from 10.2 to 4.3, below the rule of thumb of 10, so the "
-        "instrument becomes weak and Anderson–Rubin confidence sets, which include zero, are more reliable.",
-    ),
-    (
-        "Question 3: Interstate branching also made credit cheaper for small firms (Rice and Strahan, 2010). "
-        "Suppose this raises local incomes and housing demand directly, by δ > 0, with first stage π > 0. "
-        "Derive the bias of the IV estimator and its direction. How large would it be if 0.3 of the 1.03 "
-        "percentage point reduced-form effect came through this channel?",
-        "This violates the exclusion restriction: deregulation D affects house prices not only through mortgage "
-        "credit L, so δ·D ends up in the error term. Then plim β̂_IV = β + Cov(D, ε) / Cov(D, Δlog L) = β + δ/π. "
-        "With δ > 0 and π > 0 the bias is upward, so the IV estimate overstates the effect of credit. Since "
-        "β̂_IV = θ/π (reduced form θ over first stage π), the bias as a share of the estimate is δ/θ = 0.3/1.03 ≈ 0.29, "
-        "so the true elasticity would be about 0.141 × (1 − 0.29) ≈ 0.10 instead of 0.14. Controlling for income "
-        "growth does not fully solve this, because income is itself affected by deregulation (a bad control).",
-    ),
+with st.container(border=True):
+    st.markdown(
+        "**Setting.** Favara and Imbs (2015) estimate, for US counties *c* in states *s* and years *t* = 1994–2005,")
+    st.latex(r"\Delta \log P_{ct} = \beta\,\Delta \log L_{ct} + \rho\,\Delta \log P_{c,t-1} + X_{ct}'\gamma "
+             r"+ \alpha_c + \delta_t + \varepsilon_{ct}")
+    st.markdown(
+        "where *P* is the house price index, *L* the number of new mortgages from commercial banks and *X* "
+        "controls (income, population, bank concentration). Credit growth is instrumented with *D*<sub>s,t−1</sub>, "
+        "the number of restrictions on out-of-state banks that state *s* had lifted by the previous year (0 to 4). "
+        "Standard errors in parentheses.", unsafe_allow_html=True)
+    st.table(pd.DataFrame({
+        "(1) Paper's specification": ["0.141**", "(0.069)", "0.507***", "(0.029)", "county", "states equal",
+                                      "10.2", "11,107"],
+        "(2) Errors grouped by state": ["0.141", "(0.129)", "", "", "state", "states equal", "4.3", "11,107"],
+        "(3) Every county counts equally": ["−0.034**", "(0.014)", "", "", "county", "counties equal", "43.1",
+                                            "11,107"],
+        "(4) Simple comparison (OLS)": ["0.005***", "(0.001)", "", "", "county", "states equal", "–", "11,107"],
+    }, index=["Δlog L (credit growth)", "", "Δlog P, last year", " ", "Errors grouped by", "Weights",
+              "First-stage F", "County-years"]))
+    st.caption("All columns include county and year fixed effects and the controls X. * p < 0.1, ** p < 0.05, "
+               "*** p < 0.01. Our replication; columns (2) and (3) change one choice each.")
+
+EXAM = [
+    ("Question 1 [10 points]: Reading the results", [
+        ("(a) [3 points] Interpret the coefficient 0.141 in column (1). Is it statistically significant at the "
+         "5% level? Is it economically significant?",
+         "Both variables are log changes, so 0.141 is an elasticity: if credit growth that is caused by the rule "
+         "change is 1 percentage point higher, house price growth is about 0.14 percentage points higher in the "
+         "same year, holding the controls fixed. The t-statistic is 0.141 / 0.069 ≈ 2.0, just above 1.96, so it "
+         "is significant at 5%, but only barely. Economically: a credit boom of 10 percentage points raises price "
+         "growth by about 1.4 points, which is sizeable compared with typical yearly price growth of about 4% in "
+         "these years (median US county, FHFA data 1994–2005)."),
+        ("(b) [3 points] Interpret the coefficient 0.507 on last year's price growth. What is the long-run effect "
+         "on house price growth of a permanent 1 percentage point increase in credit growth?",
+         "Price growth is persistent: about half of last year's growth carries over into this year. A permanent "
+         "shock therefore keeps adding up: 0.141 · (1 + 0.507 + 0.507² + …) = 0.141 / (1 − 0.507) ≈ 0.141 / 0.5 "
+         "≈ 0.28 (exactly 0.29). The long-run effect is about twice the short-run effect."),
+        ("(c) [4 points] Column (4) gives 0.005, about 30 times smaller than the IV estimate. Many people "
+         "expect the OLS estimate to be too large here, because rising prices also make people borrow more. "
+         "Explain why this reverse causality cannot explain the pattern, and give one reason that can.",
+         "Reverse causality (prices → credit) creates a positive correlation between Δlog L and ε, so OLS would "
+         "be biased upward, i.e. OLS should be larger than IV. We see the opposite, so something else must "
+         "dominate. Candidates: (i) measurement error in credit growth biases OLS towards zero (attenuation); "
+         "(ii) IV measures the effect only for counties whose lending reacted to the rule change (a local average "
+         "treatment effect), which can be larger than the average effect; (iii) a violated exclusion restriction "
+         "would push the IV estimate up (see Question 3)."),
+    ]),
+    ("Question 2 [12 points]: How sure can we be?", [
+        ("(a) [4 points] The instrument varies only by state and year, but in column (1) the errors are only "
+         "grouped by county. Why is this a problem? In which direction would you expect the standard error to "
+         "change if errors are grouped by state?",
+         "Counties in the same state get exactly the same rule change and probably share other state-level "
+         "shocks (labour market, state policy), so their errors are correlated. Grouping only by county treats "
+         "about 1,000 counties as independent, while the instrument really has about 50 states of variation. "
+         "The standard error is therefore too small; grouping by state should make it larger. Column (2) shows "
+         "this: 0.069 becomes 0.129."),
+        ("(b) [3 points] True, False or Uncertain, with a brief explanation: \"Column (2) gives exactly the same "
+         "coefficient as column (1), so the paper's conclusion does not change.\"",
+         "False. The point estimate is the same, but the t-statistic falls to 0.141 / 0.129 ≈ 1.1, so the effect "
+         "is no longer significantly different from zero. In addition, the first-stage F falls to 4.3, so the "
+         "instrument is weak (next part)."),
+        ("(c) [2 points] True, False or Uncertain, with a brief explanation: \"The first-stage F in column (2) "
+         "is below 10, but since we only care about the point estimate and not the standard error, a weak "
+         "instrument is not a problem.\"",
+         "False. With a weak instrument, 2SLS is biased towards OLS (here 0.005) even in large samples, and its "
+         "distribution is far from normal, so both the point estimate and the usual standard errors are "
+         "unreliable."),
+        ("(d) [3 points] A weak-instrument-robust (Anderson–Rubin) 95% confidence set with errors grouped by "
+         "state runs from −0.03 to 3.00, where 3.00 is the end of the grid we searched. What do you conclude?",
+         "The set contains zero, so we cannot reject that credit had no effect on prices, and it has no upper "
+         "limit within the grid, so very large effects cannot be ruled out either. Once the state structure "
+         "of the instrument is taken into account, the data are almost uninformative about the size of β."),
+    ]),
+    ("Question 3 [14 points]: Is the instrument valid?", [
+        ("(a) [3 points] State the two conditions the instrument D must satisfy. Which of them can you check "
+         "with data, and how?",
+         "Relevance: D must move credit growth, Cov(D, Δlog L) ≠ 0. This can be checked with the first-stage "
+         "regression (F-statistic). Exogeneity / exclusion: D may affect house prices only through credit, "
+         "Cov(D, ε) = 0. This cannot be tested directly; one can only make it plausible, e.g. by showing that "
+         "future rule changes do not predict today's prices (no anticipation)."),
+        ("(b) [5 points] Lifting the restrictions also made credit cheaper for small firms (Rice and Strahan, "
+         "2010). Suppose this raises local income and housing demand directly, so that D enters the price "
+         "equation with a coefficient δ > 0. With first stage π > 0, derive the probability limit of the IV "
+         "estimator and sign the bias. If 30% of the reduced-form effect of D on prices came through this "
+         "channel, what would the true β be approximately?",
+         "The error now contains δ·D, so plim β̂_IV = β + Cov(D, ε)/Cov(D, Δlog L) = β + δ/π. With δ > 0 and "
+         "π > 0 the bias is upward: the IV estimate overstates the effect of credit. Because β̂_IV = θ/π "
+         "(reduced form over first stage), the bias as a share of the estimate is δ/θ = 0.3, so the true β is "
+         "about 0.7 · 0.14 ≈ 0.10. Adding income growth as a control does not fully fix this, because income is "
+         "itself affected by D (a bad control)."),
+        ("(c) [3 points] Column (3) gives every county the same weight instead of every state, and the estimate "
+         "turns negative (−0.034), with a strong first stage (F = 43). How can the weighting change the sign?",
+         "If the effect differs across states, each weighting estimates a different weighted average of those "
+         "effects. The paper's weights give states with few counties a lot of influence; equal county weights "
+         "let states with many counties dominate. A sign flip means the positive effect comes from the "
+         "first group. Since F = 43, this is not a weak-instrument artefact."),
+        ("(d) [3 points] Which are your preferred results? Why?",
+         "There is no single right answer; the argument counts. A good answer: the instrument varies by state, so "
+         "errors should be grouped by state (column 2) and inference should rely on weak-instrument-robust sets. "
+         "With that, the effect of the rule change on lending is clear, but its effect on house prices is not "
+         "precisely estimated, and it is sensitive to the weighting (column 3). So 0.14 is one plausible value, "
+         "not a robust finding."),
+    ]),
 ]
-for q, a in QUESTIONS:
-    st.markdown(f"**{q}**")
-    with st.expander("Show answer"):
-        st.markdown(a)
+for title, parts in EXAM:
+    with st.container(border=True):
+        st.markdown(f"#### {title}")
+        for q, a in parts:
+            st.markdown(q)
+            with st.expander("Show answer"):
+                st.markdown(a)
 next_page("views/robustness.py", "How robust is the answer?")
 footer()
