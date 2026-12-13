@@ -2,7 +2,7 @@
 
 Replication and extension for *Empirical Methods* (UZH, HS 2026), Problem Sets 3 & 4.
 
-**Website (PS4): https://favara-imbs-replication-osr9qxlepwpywqo4d9o5tx.streamlit.app/**
+**Website (PS4): Website (PS4): https://favara-imbs-v2.streamlit.app/**
 
 This repository is the PS4 website repository, a fork of the PS3 replication package
 https://github.com/Duki-cybar/favara-imbs-replication (left unchanged since the PS3 deadline).
