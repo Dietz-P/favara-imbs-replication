@@ -2,7 +2,7 @@
 
 Replication and extension for *Empirical Methods* (UZH, HS 2026), Problem Sets 3 & 4.
 
-**Website (PS4): Website (PS4): https://favara-imbs-v2.streamlit.app/**
+**Website (PS4): https://favara-imbs-v2.streamlit.app/**
 
 This repository is the PS4 website repository, a fork of the PS3 replication package
 https://github.com/Duki-cybar/favara-imbs-replication (left unchanged since the PS3 deadline).
@@ -87,7 +87,7 @@ https://www.fhfa.gov/hpi/download/annual/hpi_at_county.xlsx (accessed 12 Nov 202
 Software: Python 3.13, package versions in `requirements.txt`.
 
 ## Website (PS4): deploy on Streamlit Community Cloud
-Live: https://favara-imbs-replication-osr9qxlepwpywqo4d9o5tx.streamlit.app/ (deployed from this repository).
+Live: https://favara-imbs-v2.streamlit.app/ (deployed from this repository).
 The app only reads the small aggregated CSV files in `dashboard/data/`, so it runs without the proprietary raw data.
 `placebo_table2.csv` was first filled in from Table 2 of our PS3 report (3 decimals) and is overwritten
 by `scripts/03_robustness_checks.py` at full precision when `run_all.py` is run with the raw data.
